@@ -20,6 +20,7 @@ Quando esce una nuova versione compare come aggiornamento in SideStore: tocca **
 ## Cose da sapere
 
 - Con un Apple ID gratuito la firma dura **7 giorni**: SideStore la rinnova da solo sul dispositivo (tienilo aggiornato e lascia che si aggiorni in background).
+- Il rinnovo automatico di SideStore funziona solo con l'app VPN/loopback attiva (per esempio **LocalDevVPN**, come indicato da SideStore): se è spenta, il rinnovo fallisce.
 - Un Apple ID gratuito consente **3 app attive**, compreso SideStore stesso.
 - I dati (incluse le chiavi API salvate nel Keychain) restano dopo ogni rinnovo e ogni aggiornamento.
 - La password dell'Apple ID va inserita **solo** dentro SideStore, mai altrove (né in pagine web né in altre app).

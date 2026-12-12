@@ -16,3 +16,7 @@ xcuserdata/
 *.xcodeproj/
 *.xcresult
 artifacts/
+
+# Python
+__pycache__/
+*.pyc

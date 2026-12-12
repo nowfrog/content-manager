@@ -24,13 +24,17 @@ class UpdateSourceTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_script(self, version, build, date="2026-12-13", size="1000", notes="Notes"):
-        subprocess.run(
+    def run_raw(self, version, build, date="2026-12-13", size="1000", notes="Notes", extra=()):
+        return subprocess.run(
             [sys.executable, str(SCRIPT), "--source", str(self.path), "--version", version,
              "--build", str(build), "--date", date, "--url", f"https://example.com/{version}.ipa",
-             "--size", str(size), "--notes", notes],
-            check=True,
+             "--size", str(size), "--notes", notes, *extra],
+            capture_output=True, text=True,
         )
+
+    def run_script(self, version, build, **kw):
+        r = self.run_raw(version, build, **kw)
+        self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(self.path.read_text(encoding="utf-8"))
 
     def test_adds_first_version(self):
@@ -63,6 +67,34 @@ class UpdateSourceTests(unittest.TestCase):
             self.assertIn(key, data)
         required = {"version", "buildVersion", "date", "downloadURL", "size", "localizedDescription", "minOSVersion"}
         self.assertTrue(required <= set(data["apps"][0]["versions"][0]))
+
+    def test_rerunning_older_version_keeps_newest_first(self):
+        self.run_script("0.1.0", 42)
+        self.run_script("0.2.0", 50)
+        data = self.run_script("0.1.0", 60)
+        self.assertEqual([v["version"] for v in data["apps"][0]["versions"]], ["0.2.0", "0.1.0"])
+
+    def test_versions_sorted_semantically_not_lexically(self):
+        self.run_script("0.9.0", 1)
+        data = self.run_script("0.10.0", 2)
+        self.assertEqual([v["version"] for v in data["apps"][0]["versions"]], ["0.10.0", "0.9.0"])
+
+    def test_missing_bundle_id_gives_clear_error(self):
+        self.path.write_text(json.dumps({"name": "x", "identifier": "y", "apps": []}), encoding="utf-8")
+        r = self.run_raw("0.1.0", 1)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("com.nowfrog.contentmanager", r.stderr)
+        self.assertNotIn("StopIteration", r.stderr)
+
+    def test_tag_matching_version_is_accepted(self):
+        data = self.run_script("0.1.0", 1, extra=("--tag", "v0.1.0"))
+        self.assertEqual(len(data["apps"][0]["versions"]), 1)
+
+    def test_tag_mismatch_fails_and_leaves_source_untouched(self):
+        r = self.run_raw("0.1.0", 1, extra=("--tag", "v0.2.0"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("v0.2.0", r.stderr)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), INITIAL)
 
 
 if __name__ == "__main__":

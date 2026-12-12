@@ -8,12 +8,24 @@ final class SettingsUITests: XCTestCase {
         return app
     }
 
+    /// Taps the field until it really has keyboard focus (the first tap can be lost while the sheet animates).
+    @MainActor
+    private func focus(_ field: XCUIElement) {
+        for _ in 0..<4 {
+            field.tap()
+            let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+            if XCTWaiter().wait(for: [focused], timeout: 3) == .completed { return }
+        }
+        XCTFail("settings.key.editor never received keyboard focus")
+    }
+
     @MainActor
     private func saveKey(_ id: String, in app: XCUIApplication) {
         app.buttons["settings.key.\(id)"].tap()
         let field = app.secureTextFields["settings.key.editor"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap(); field.typeText("  test-key \n")
+        focus(field)
+        field.typeText("  test-key \n")
         let save = app.buttons["settings.key.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
