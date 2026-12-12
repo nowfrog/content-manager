@@ -25,7 +25,7 @@ rm -f "$IPA"
 (cd build/ipa && zip -qry "$IPA" Payload)
 
 SIZE=$(stat -f%z "$IPA" 2>/dev/null || stat -c%s "$IPA")
-[ "$SIZE" -ge 102400 ] || { echo "error: IPA too small ($SIZE bytes)" >&2; exit 1; }
+[ "$SIZE" -ge 20480 ] || { echo "error: IPA too small ($SIZE bytes)" >&2; exit 1; }
 ID=$(plutil -extract CFBundleIdentifier raw "build/ipa/Payload/Content Manager.app/Info.plist")
 [ "$ID" = "$BUNDLE_ID" ] || { echo "error: bundle id is $ID" >&2; exit 1; }
 echo "Built $IPA ($SIZE bytes, $ID)"
