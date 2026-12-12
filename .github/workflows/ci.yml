@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Generate project
+        run: xcodegen generate
+      - name: Test
+        run: |
+          set -o pipefail
+          UDID=$(scripts/ci/pick-simulator.sh)
+          echo "Simulator: $UDID"
+          mkdir -p artifacts
+          xcodebuild test -project ContentManager.xcodeproj -scheme ContentManager \
+            -destination "id=$UDID" -resultBundlePath artifacts/Tests.xcresult \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee artifacts/xcodebuild.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: artifacts/Tests.xcresult

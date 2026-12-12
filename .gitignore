@@ -11,3 +11,8 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 *.ipa
+
+# Generated / CI
+*.xcodeproj/
+*.xcresult
+artifacts/

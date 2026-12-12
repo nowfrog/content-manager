@@ -1,0 +1,62 @@
+name: ContentManager
+options:
+  bundleIdPrefix: com.nowfrog
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  ContentManager:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager
+        PRODUCT_NAME: Content Manager
+        PRODUCT_MODULE_NAME: ContentManager
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: Content Manager
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        DEVELOPMENT_LANGUAGE: en
+        CODE_SIGNING_ALLOWED: NO
+  ContentManagerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/Unit
+    dependencies:
+      - target: ContentManager
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Content Manager.app/Content Manager"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  ContentManagerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests/UI
+    dependencies:
+      - target: ContentManager
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ContentManager:
+    build:
+      targets:
+        ContentManager: all
+    test:
+      targets:
+        - ContentManagerTests
+        - ContentManagerUITests
