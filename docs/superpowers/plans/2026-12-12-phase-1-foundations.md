@@ -276,7 +276,7 @@ final class SettingsUITests: XCTestCase {
 
 - [ ] **Step 3: Push, watch CI** — Expected: jobs `test` and `ipa` green; `gh run download <id> -n ContentManager-ipa` yields an `.ipa`; `unzip -l` shows `Payload/ContentManager.app/ContentManager` and `Info.plist`.
 
-- [ ] **Step 4: Write `docs/INSTALL.md`** (Italian, for Stefano), assuming SideStore is already set up (as Andrea's): in SideStore › Sources › **+**, add the source URL above (once); install Content Manager from the source, or tap the IPA from the Release page and "Open in SideStore"; new versions then appear as updates in SideStore; SideStore refreshes the 7-day signature on the device by itself; free Apple ID allows 3 active apps including SideStore; data is kept across refreshes and updates. Never type the Apple ID password anywhere except SideStore itself.
+- [ ] **Step 4: Write `docs/INSTALL.md`** (Italian, for Stefano), assuming SideStore is already on the iPhone, installed with **iloader** from the PC as Andrea does (iloader also has "Import IPA" as a fallback to install the IPA directly): in SideStore › Sources › **+**, add the source URL above (once); install Content Manager from the source, or tap the IPA from the Release page and "Open in SideStore"; new versions then appear as updates in SideStore; SideStore refreshes the 7-day signature on the device by itself; free Apple ID allows 3 active apps including SideStore; data is kept across refreshes and updates. Never type the Apple ID password anywhere except SideStore itself.
 
 - [ ] **Step 5: Commit** — `ci: unsigned IPA artifact, tag releases, install guide`.
 
