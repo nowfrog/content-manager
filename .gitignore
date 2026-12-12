@@ -1,0 +1,13 @@
+# Dati personali: non vanno mai nella repository pubblica
+backup/
+*.backup
+import/
+*.cmimport
+
+# Xcode / macOS
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.ipa
