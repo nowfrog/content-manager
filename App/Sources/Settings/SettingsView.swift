@@ -43,7 +43,7 @@ struct SettingsView: View {
             } header: {
                 Text("API Keys")
             } footer: {
-                Text("Keys are stored only on this iPhone, in the Keychain.")
+                Text("Keys are stored in this iPhone's Keychain and never leave the app.")
             }
             Section("About") {
                 HStack {
@@ -75,7 +75,6 @@ private struct KeyEditorSheet: View {
             Form {
                 Section {
                     SecureField("Paste key", text: $text)
-                        .textContentType(.password)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .accessibilityIdentifier("settings.key.editor")
@@ -93,6 +92,7 @@ private struct KeyEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save(text, failure: "Couldn't save the key. Please try again.") }.accessibilityIdentifier("settings.key.save")
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }

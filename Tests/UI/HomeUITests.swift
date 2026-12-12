@@ -19,6 +19,23 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor
+    func testHomeIsEnglishOnItalianDevice() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT"]
+        app.launch()
+        let ids = ["books", "comics", "mangas", "movies", "tvShows", "videogames"]
+        let labels = ["Books", "Comics", "Mangas", "Movies", "TV Shows", "Videogames"]
+        for (id, label) in zip(ids, labels) {
+            let cell = app.buttons["home.section.\(id)"]
+            XCTAssertTrue(cell.waitForExistence(timeout: 5))
+            XCTAssertTrue(cell.label.contains(label))
+        }
+        let settings = app.buttons["home.settings"]
+        XCTAssertTrue(settings.exists)
+        XCTAssertTrue(settings.label.contains("Settings"))
+    }
+
+    @MainActor
     func testOpeningASectionShowsItsEmptyState() {
         let app = XCUIApplication(); app.launch()
         app.buttons["home.section.tvShows"].tap()

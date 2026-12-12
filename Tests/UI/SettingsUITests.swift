@@ -59,6 +59,15 @@ final class SettingsUITests: XCTestCase {
     }
 
     @MainActor
+    func testSaveIsDisabledWhenFieldIsEmpty() {
+        let app = launchToSettings()
+        app.buttons["settings.key.comicVineAPIKey"].tap()
+        let save = app.buttons["settings.key.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+    }
+
+    @MainActor
     func testClearingAKeyMarksItNotSet() {
         let app = launchToSettings()
         saveKey("comicVineAPIKey", in: app)

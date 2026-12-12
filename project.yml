@@ -26,6 +26,7 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         DEVELOPMENT_LANGUAGE: en
+        TARGETED_DEVICE_FAMILY: "1"
   ContentManagerTests:
     type: bundle.unit-test
     platform: iOS

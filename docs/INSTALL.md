@@ -15,7 +15,7 @@ In alternativa, dalla pagina **Releases** del repository su GitHub scarica il fi
 
 ## Aggiornamenti
 
-Quando esce una nuova versione compare come aggiornamento in SideStore: tocca **Update**. I dati dell'app restano al loro posto, perché l'identificatore dell'app non cambia mai.
+Quando esce una nuova versione compare come aggiornamento in SideStore: tocca **Update**. I dati dell'app restano al loro posto, perché l'identificatore dell'app non cambia mai. Usa sempre lo stesso Apple ID in SideStore e non eliminare mai l'app: con un Apple ID diverso, o dopo aver eliminato l'app, diventa un'app nuova e i dati salvati e le chiavi vanno persi.
 
 ## Cose da sapere
 
