@@ -53,7 +53,7 @@ L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefon
 - **IPA non firmato.** Stefano lo installa con Sideloadly o AltStore usando un Apple ID gratuito, quindi va reinstallato ogni 7 giorni. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
 - **La repository pubblica non contiene mai** backup, il catalogo convertito, copertine personali o chiavi API.
 - Durante lo sviluppo uso le chiavi personali di Stefano **solo in locale**, in un file fuori dalla repository, per vedere le risposte reali dei server.
-- iOS minimo: **17**, scelta mia (serve SwiftData). L'iPhone 11 Pro che compare nei backup lo supporta.
+- iOS minimo: **26** (deciso il 2026-12-12; Stefano ha iOS 27.0.1). Si compila con l'Xcode più recente (SDK iOS 27) e si usa lo stile Liquid Glass di iOS 26, come negli screenshot di riferimento.
 
 ## 4. Approcci considerati
 
@@ -200,7 +200,7 @@ Uno script di conversione, che scrivo io e che sta nella repo in `tools/migratio
 
 ## 6. Architettura (decisa)
 
-- Swift 6, SwiftUI, **SwiftData**, iOS 17+.
+- Swift 6, SwiftUI, **SwiftData**, iOS 26+ (deployment target 26.0), compilato con l'Xcode più recente disponibile su GitHub Actions.
 - Progetto Xcode generato con **XcodeGen** da `project.yml`, così su Windows non si modificano file `.pbxproj`.
 - Scanner ISBN: `VisionKit.DataScannerViewController`.
 - Rete: `URLSession` con async/await. Ogni `MetadataProvider` ha test basati su risposte reali registrate (fixture JSON).
