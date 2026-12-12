@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir -p artifacts/screenshots
           xcrun xcresulttool export attachments --path artifacts/Tests.xcresult --output-path artifacts/screenshots || true
-          ls -la artifacts/screenshots; head -c 3000 artifacts/screenshots/manifest.json || true
+          scripts/ci/name-screenshots.sh artifacts/screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
