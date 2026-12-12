@@ -4,7 +4,7 @@ import SwiftUI
 struct ContentManagerApp: App {
     var body: some Scene {
         WindowGroup {
-            Text("Content Manager")
+            NavigationStack { HomeView() }
         }
     }
 }
