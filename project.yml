@@ -26,7 +26,6 @@ targets:
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         DEVELOPMENT_LANGUAGE: en
-        CODE_SIGNING_ALLOWED: NO
   ContentManagerTests:
     type: bundle.unit-test
     platform: iOS

@@ -14,7 +14,7 @@ for rt, devs in data.items():
     for d in devs:
         n = d["name"]
         if not n.startswith("iPhone") or not d.get("isAvailable", True): continue
-        pref = 0 if re.search(r"Pro|Plus|Max|Air|mini|e\b", n) else 1
+        pref = 0 if re.search(r"Pro|Plus|Max|Air|mini|[0-9]e\b", n) else 1
         key = (v, pref, n)
         if best is None or key > best[0]: best = (key, d["udid"])
 if best is None:
