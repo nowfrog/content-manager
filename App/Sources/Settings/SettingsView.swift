@@ -32,8 +32,12 @@ struct SettingsView: View {
                 Text("Keys are stored only on this iPhone, in the Keychain.")
             }
             Section("About") {
-                LabeledContent("Version") {
-                    Text(versionText).accessibilityIdentifier("settings.version")
+                HStack {
+                    Text("Version")
+                    Spacer()
+                    Text(versionText)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.version")
                 }
             }
         }
