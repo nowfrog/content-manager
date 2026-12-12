@@ -11,3 +11,18 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 *.ipa
+
+# Generated / CI
+*.xcodeproj/
+*.xcresult
+artifacts/
+
+# Python
+__pycache__/
+*.pyc
+
+# Esportazioni del catalogo (dati personali)
+*.csv
+*.sqlite
+*.sqlite-*
+/export*.zip

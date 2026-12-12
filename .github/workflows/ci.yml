@@ -1,0 +1,116 @@
+name: CI
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+jobs:
+  test:
+    timeout-minutes: 45
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tool tests
+        run: python3 -m unittest discover -s Tests/Tools -v
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Generate project
+        run: xcodegen generate
+      - name: Test
+        run: |
+          set -o pipefail
+          UDID=$(scripts/ci/pick-simulator.sh)
+          echo "Simulator: $UDID"; xcrun simctl list devices available | grep "$UDID"
+          mkdir -p artifacts
+          xcodebuild test -project ContentManager.xcodeproj -scheme ContentManager \
+            -destination "id=$UDID" -resultBundlePath artifacts/Tests.xcresult \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" | tee artifacts/xcodebuild.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: artifacts/Tests.xcresult
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p artifacts/screenshots
+          xcrun xcresulttool export attachments --path artifacts/Tests.xcresult --output-path artifacts/screenshots || true
+          scripts/ci/name-screenshots.sh artifacts/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: artifacts/screenshots
+  ipa:
+    needs: test
+    timeout-minutes: 30
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Generate project
+        run: xcodegen generate
+      - name: Package unsigned IPA
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: scripts/ci/package-ipa.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ContentManager-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+  release:
+    needs: ipa
+    timeout-minutes: 15
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: ContentManager-ipa
+          path: dist
+      - name: Prepare SideStore source (validates tag against version)
+        run: |
+          set -euo pipefail
+          IPA=$(ls dist/*.ipa | head -n1)
+          NAME=$(basename "$IPA")
+          VERSION=${NAME#ContentManager-}; VERSION=${VERSION%.ipa}
+          BUILD=${VERSION##*-}; VERSION=${VERSION%-*}
+          SIZE=$(stat -c%s "$IPA")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${NAME}"
+          python3 scripts/ci/update-source.py --source sidestore/source.json \
+            --version "$VERSION" --build "$BUILD" --date "$(date -u +%Y-%m-%d)" \
+            --url "$URL" --size "$SIZE" --tag "$GITHUB_REF_NAME" --notes "Content Manager $GITHUB_REF_NAME"
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME exists; replacing the IPA"
+            gh release upload "$GITHUB_REF_NAME" dist/*.ipa --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.ipa \
+              --title "Content Manager $GITHUB_REF_NAME" --notes-file docs/INSTALL.md
+          fi
+      - name: Commit SideStore source to main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sidestore/source.json
+          if git diff --cached --quiet; then echo "source.json already up to date"; exit 0; fi
+          git commit -m "chore: SideStore source for $GITHUB_REF_NAME [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
