@@ -15,8 +15,7 @@ struct HomeView: View {
             }
             Section {
                 NavigationLink {
-                    Text("Settings") // temporary; replaced in Task 3
-                        .navigationTitle("Settings")
+                    SettingsView()
                 } label: {
                     Label("Settings", systemImage: "gearshape")
                 }
