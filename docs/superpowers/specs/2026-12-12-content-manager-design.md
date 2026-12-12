@@ -50,7 +50,7 @@ L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefon
 ## 3. Vincoli
 
 - **Sviluppo su Windows, senza Mac.** Compilazione, test e screenshot girano su GitHub Actions (runner macOS). La repository è pubblica: https://github.com/nowfrog/content-manager.
-- **IPA non firmato.** Stefano lo installa con Sideloadly o AltStore usando un Apple ID gratuito, quindi va reinstallato ogni 7 giorni. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
+- **IPA non firmato.** Stefano lo installa con **SideStore** e un Apple ID gratuito: la firma dura 7 giorni ma SideStore la rinnova da solo sul telefono; massimo 3 app attive. Le nuove versioni arrivano tramite una sorgente SideStore pubblicata dalla repo. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
 - **La repository pubblica non contiene mai** backup, il catalogo convertito, copertine personali o chiavi API.
 - Durante lo sviluppo uso le chiavi personali di Stefano **solo in locale**, in un file fuori dalla repository, per vedere le risposte reali dei server.
 - iOS minimo: **26** (deciso il 2026-12-12; Stefano ha iOS 27.0.1). Si compila con l'Xcode più recente (SDK iOS 27) e si usa lo stile Liquid Glass di iOS 26, come negli screenshot di riferimento.
@@ -214,7 +214,7 @@ Uno script di conversione, che scrivo io e che sta nella repo in `tools/migratio
 
 ## 7. Fasi (ognuna termina con test, revisione, screenshot e un IPA)
 
-1. **Fondamenta:** progetto, CI, IPA installabile, Home con le 6 sezioni vuote, Settings. Serve a verificare che l'installazione con Sideloadly funzioni.
+1. **Fondamenta:** progetto, CI, IPA installabile, Home con le 6 sezioni vuote, Settings. Serve a verificare che l'installazione con SideStore funzioni.
 2. **Catalogo locale:** modello dati, griglia, scheda, aggiunta e modifica manuale, stati, filtri, ordinamento, cambio copertina da Galleria o File.
 3. **Import, export e migrazione:** formato `.zip`, script di conversione, import dei dati reali di Stefano.
 4. **TV Shows come TVfrog:** episodi, ✓ per episodio e stagione, Watchlist, Upcoming, stato calcolato.
