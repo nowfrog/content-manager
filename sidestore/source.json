@@ -1,0 +1,19 @@
+{
+  "name": "Content Manager",
+  "identifier": "com.nowfrog.contentmanager.source",
+  "apps": [
+    {
+      "name": "Content Manager",
+      "bundleIdentifier": "com.nowfrog.contentmanager",
+      "developerName": "Stefano & Andrea",
+      "localizedDescription": "Track the books, comics, mangas, movies, TV shows and videogames you care about.",
+      "iconURL": "https://raw.githubusercontent.com/nowfrog/content-manager/main/sidestore/icon.png",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": []
+    }
+  ],
+  "news": []
+}
