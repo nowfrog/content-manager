@@ -4,6 +4,14 @@ struct SettingsView: View {
     @Environment(APIKeyStore.self) private var keys
     @State private var editing: APIKey?
 
+    private func statusText(_ s: APIKeyStatus) -> String {
+        switch s {
+        case .set: "Set"
+        case .notSet: "Not set"
+        case .unreadable: "Unreadable"
+        }
+    }
+
     private var versionText: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
@@ -19,11 +27,17 @@ struct SettingsView: View {
                         HStack {
                             Text(key.label).foregroundStyle(.primary)
                             Spacer()
-                            Text(keys.hasValue(for: key) ? "Set" : "Not set")
+                            Text(statusText(keys.status(for: key)))
                                 .foregroundStyle(.secondary)
                                 .accessibilityIdentifier("settings.key.\(key.rawValue).status")
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("settings.key.\(key.rawValue)")
                 }
             } header: {
@@ -69,7 +83,7 @@ private struct KeyEditorSheet: View {
                     if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                 }
                 Section {
-                    Button("Clear", role: .destructive) { save("") }
+                    Button("Clear", role: .destructive) { save("", failure: "Couldn't clear the key. Please try again.") }
                         .accessibilityIdentifier("settings.key.clear")
                 }
             }
@@ -78,14 +92,14 @@ private struct KeyEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save(text) }.accessibilityIdentifier("settings.key.save")
+                    Button("Save") { save(text, failure: "Couldn't save the key. Please try again.") }.accessibilityIdentifier("settings.key.save")
                 }
             }
         }
     }
 
-    private func save(_ raw: String) {
+    private func save(_ raw: String, failure: String) {
         do { try keys.set(raw, for: key); dismiss() }
-        catch { errorMessage = "Could not save the key (\(error))." }
+        catch { errorMessage = failure }
     }
 }
