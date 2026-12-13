@@ -11,6 +11,8 @@ struct ContentManagerApp: App {
             for key in APIKey.allCases { try? store.delete(account: key.rawValue) }
         }
         #endif
+        // Comic Vine was removed in 0.2.0: drop its leftover key once.
+        try? store.delete(account: "comicVineAPIKey")
         _keys = State(initialValue: APIKeyStore(store: store))
     }
 

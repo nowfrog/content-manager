@@ -1,6 +1,6 @@
 # Content Manager — Design
 
-Data: 2026-12-12 · Stato: bozza da approvare · Lingua dell'app: **solo inglese**
+Data: 2026-12-12 · Stato: approvata il 2026-12-12, aggiornata il 2026-12-13 · Lingua dell'app: **solo inglese**
 
 ## 1. Cos'è e perché
 
@@ -50,7 +50,7 @@ L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefon
 ## 3. Vincoli
 
 - **Sviluppo su Windows, senza Mac.** Compilazione, test e screenshot girano su GitHub Actions (runner macOS). La repository è pubblica: https://github.com/nowfrog/content-manager.
-- **IPA non firmato.** Stefano lo installa con **SideStore** e un Apple ID gratuito: la firma dura 7 giorni ma SideStore la rinnova da solo sul telefono; massimo 3 app attive. Le nuove versioni arrivano tramite una sorgente SideStore pubblicata dalla repo. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
+- **IPA non firmato.** Stefano lo installa con **Sideloadly** dal PC e un Apple ID gratuito: la firma dura 7 giorni e Sideloadly la rinnova da solo (rinnovo automatico, con il PC acceso e sulla stessa Wi-Fi dell'iPhone); massimo 3 app attive. La sorgente SideStore resta pubblicata dalla repo ma è facoltativa. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
 - **La repository pubblica non contiene mai** backup, il catalogo convertito, copertine personali o chiavi API.
 - Durante lo sviluppo uso le chiavi personali di Stefano **solo in locale**, in un file fuori dalla repository, per vedere le risposte reali dei server.
 - iOS minimo: **26** (deciso il 2026-12-12; Stefano ha iOS 27.0.1). Si compila con l'Xcode più recente (SDK iOS 27) e si usa lo stile Liquid Glass di iOS 26, come negli screenshot di riferimento.
@@ -96,6 +96,7 @@ Quando Stefano imposta lo stato a mano:
 ### 5.2 Navigazione (scelta mia, sul modello di BookBuddy e MovieBuddy)
 
 - **Home:** elenco delle 6 sezioni, ognuna con il numero di elementi, più l'ingresso a **Settings**. In alto c'è una ricerca in tutto il catalogo.
+  - Segue le linee guida grafiche Apple (HIG) di iOS 26/27: spaziature e stili di sistema.
 - **Sezione:** griglia di copertine come negli screenshot. Si può ordinare per titolo, anno o data di aggiunta. I filtri sono per stato, anno e per i campi a mano della sezione, ciascuno con il conteggio (come "Directors", "Author" e "Date Published" negli screenshot). Il pulsante **+** apre l'aggiunta.
   - Gli elementi senza copertina appaiono come riquadro grigio con titolo e autore, come in BookBuddy.
 - **TV Shows** ha in più due viste, sul modello di TVfrog. Entrambe mostrano **solo le serie in stato Watching**: è lo stato Watching a fare da "Following". Le serie Didn't Watch e Watched non compaiono.
@@ -116,7 +117,8 @@ Quando Stefano imposta lo stato a mano:
    - se il titolo regionale non c'è, compare un avviso: *"No official title found for region JAPAN — kept '…'. Tap to edit."*;
    - se il gioco non è ancora uscito, lo stato proposto è **Upcoming** con l'anno annunciato oppure TBA; altrimenti è **Backlog**.
 5. **TV Shows:** al salvataggio l'app scarica anche l'elenco completo degli episodi.
-6. Duplicati: se esiste già un elemento con lo stesso collegamento online (per i giochi anche con la stessa piattaforma), l'app avvisa e chiede se aggiungerlo lo stesso. Questa è una scelta mia.
+6. **Titoli** (decisione del 2026-12-13): *Books, Comics e Mangas* tengono **esattamente il titolo che restituisce la fonte ISBN**, in qualunque lingua; *Movies e TV Shows* usano il **titolo internazionale (inglese) di TMDB**; *Videogames*: JAPAN → titolo ufficiale in **rōmaji** soltanto, PAL/NTSC → titolo ufficiale regionale (invariato). L'aggiunta manuale è sempre possibile in ogni sezione.
+7. Duplicati: se esiste già un elemento con lo stesso collegamento online (per i giochi anche con la stessa piattaforma), l'app avvisa e chiede se aggiungerlo lo stesso. Questa è una scelta mia.
 
 ### 5.4 Fonti online
 
@@ -126,8 +128,8 @@ Quando Stefano imposta lo stato a mano:
 | TV Shows: ricerca e copertine | TMDB | sì |
 | TV Shows: episodi e aggiornamenti | **TVmaze** (la stessa di TVfrog) | no |
 | Videogames | IGDB (Twitch) | sì (Client ID + Secret) |
-| Comics | Comic Vine | sì |
-| Mangas | AniList | no |
+| Comics | Open Library, con Google Books come riserva (ISBN o titolo) | no |
+| Mangas | Open Library, con Google Books come riserva (ISBN o titolo) | no |
 | Books e ISBN | Open Library, con Google Books come riserva | no |
 
 - Le chiavi si inseriscono in **Settings** e vengono salvate nel Keychain. Non sono mai nel codice né nell'IPA.
@@ -214,7 +216,7 @@ Uno script di conversione, che scrivo io e che sta nella repo in `tools/migratio
 
 ## 7. Fasi (ognuna termina con test, revisione, screenshot e un IPA)
 
-1. **Fondamenta:** progetto, CI, IPA installabile, Home con le 6 sezioni vuote, Settings. Serve a verificare che l'installazione con SideStore funzioni.
+1. **Fondamenta:** progetto, CI, IPA installabile, Home con le 6 sezioni vuote, Settings. Serve a verificare che l'installazione con Sideloadly funzioni.
 2. **Catalogo locale:** modello dati, griglia, scheda, aggiunta e modifica manuale, stati, filtri, ordinamento, cambio copertina da Galleria o File.
 3. **Import, export e migrazione:** formato `.zip`, script di conversione, import dei dati reali di Stefano.
 4. **TV Shows come TVfrog:** episodi, ✓ per episodio e stagione, Watchlist, Upcoming, stato calcolato.

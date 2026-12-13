@@ -10,8 +10,8 @@ import Foundation
 }
 @MainActor @Test func trimsWhitespaceAndNewlines() throws {
     let s = APIKeyStore(store: InMemorySecretStore())
-    try s.set("  abc123\n", for: .comicVineAPIKey)
-    #expect(s.value(for: .comicVineAPIKey) == "abc123")
+    try s.set("  abc123\n", for: .tmdbReadAccessToken)
+    #expect(s.value(for: .tmdbReadAccessToken) == "abc123")
 }
 @MainActor @Test func emptyValueDeletesKey() throws {
     let mem = InMemorySecretStore(); let s = APIKeyStore(store: mem)
@@ -41,6 +41,7 @@ private struct FailingSecretStore: SecretStore {
 }
 @MainActor @Test func freshStoreReportsAllKeysNotSet() {
     let s = APIKeyStore(store: InMemorySecretStore())
+    #expect(APIKey.allCases == [.tmdbReadAccessToken, .igdbClientID, .igdbClientSecret])
     for key in APIKey.allCases {
         #expect(s.status(for: key) == .notSet)
         #expect(!s.hasValue(for: key))
