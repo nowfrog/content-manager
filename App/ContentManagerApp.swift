@@ -1,25 +1,72 @@
 import SwiftUI
+import SwiftData
 
 @main
 struct ContentManagerApp: App {
     @State private var keys: APIKeyStore
+    private let container: Result<ModelContainer, Error>
 
     init() {
         let store = KeychainSecretStore()
+        var inMemory = false
+        var seed = false
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-resetKeychainForUITests") {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-resetKeychainForUITests") {
             for key in APIKey.allCases { try? store.delete(account: key.rawValue) }
         }
+        inMemory = args.contains("-uiTestingInMemoryStore")
+        seed = args.contains("-seedSampleCatalog")
         #endif
-        // Comic Vine was removed in 0.2.0: drop its leftover key once.
+        // Comic Vine was removed in 0.2.0: drop its leftover key. Runs on every launch; harmless.
         try? store.delete(account: "comicVineAPIKey")
         _keys = State(initialValue: APIKeyStore(store: store))
+
+        let result = Result { try CatalogStore.makeContainer(inMemory: inMemory) }
+        #if DEBUG
+        if seed, case .success(let c) = result {
+            CatalogStore.seedSample(into: c.mainContext)
+            try? c.mainContext.save()
+        }
+        #endif
+        container = result
     }
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack { HomeView() }
-                .environment(keys)
+            switch container {
+            case .success(let c):
+                NavigationStack { HomeView() }
+                    .environment(keys)
+                    .modelContainer(c)
+            case .failure(let error):
+                CatalogErrorView(message: error.localizedDescription)
+            }
         }
+    }
+}
+
+struct CatalogErrorView: View {
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 48))
+                .foregroundStyle(.yellow)
+            Text("Could not open the catalog")
+                .font(.title2.bold())
+            Text(message)
+                .font(.callout)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Text("Your data has not been modified. Restart the app; if the problem persists, reinstall or contact support.")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("catalogErrorView")
     }
 }
