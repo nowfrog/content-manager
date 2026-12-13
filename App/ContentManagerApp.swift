@@ -60,7 +60,7 @@ struct CatalogErrorView: View {
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Text("Do not delete the app: your catalog is still on this device. Restart it, and if the problem persists, report this message.")
+            Text("Do not delete the app: deleting it erases the catalog stored on this device. Restart it, and if the problem persists, send a screenshot of this screen to the developer.")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
