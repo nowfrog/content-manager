@@ -40,7 +40,7 @@ struct ContentManagerApp: App {
                     .environment(keys)
                     .modelContainer(c)
             case .failure(let error):
-                CatalogErrorView(message: error.localizedDescription)
+                CatalogErrorView(message: "\(error.localizedDescription)\n\n\(String(describing: error))")
             }
         }
     }
@@ -60,7 +60,7 @@ struct CatalogErrorView: View {
                 .font(.callout)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Text("Your data has not been modified. Restart the app; if the problem persists, reinstall or contact support.")
+            Text("Do not delete the app: your catalog is still on this device. Restart it, and if the problem persists, report this message.")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
