@@ -22,6 +22,13 @@ struct CatalogSortTests {
         #expect(CatalogSort.title.sorted(items, ascending: false).map(\.title) == ["éclair", "banana", "Apple"])
     }
 
+    /// Plain `<` would give Banana, apple, zebra, éclair.
+    @Test func sortByTitleIsCaseAndAccentInsensitive() {
+        let items = ["zebra", "éclair", "apple", "Banana"].map { item($0) }
+        #expect(CatalogSort.title.sorted(items, ascending: true).map(\.title) == ["apple", "Banana", "éclair", "zebra"])
+        #expect(CatalogSort.title.sorted(items, ascending: false).map(\.title) == ["zebra", "éclair", "Banana", "apple"])
+    }
+
     @Test func sortByYearPutsTBAThenNoneLast() {
         let items = [
             item("Unknown"),
