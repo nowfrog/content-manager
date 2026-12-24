@@ -34,6 +34,9 @@ final class HomeUITests: XCTestCase {
         XCTAssertEqual(buttons.count, 4)
         let ordered = buttons.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
         XCTAssertEqual(ordered, tabs)
+        for id in ["tab.library", "tab.add", "tab.search", "tab.settings"] {
+            XCTAssertTrue(app.tabBars.buttons[id].exists, "tab identifier \(id) missing")
+        }
     }
 
     @MainActor
