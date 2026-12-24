@@ -36,7 +36,7 @@ struct ContentManagerApp: App {
         WindowGroup {
             switch container {
             case .success(let c):
-                NavigationStack { HomeView() }
+                RootTabView()
                     .environment(keys)
                     .modelContainer(c)
             case .failure(let error):

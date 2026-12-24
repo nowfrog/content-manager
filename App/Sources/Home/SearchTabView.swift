@@ -1,6 +1,30 @@
 import SwiftUI
+import SwiftData
 
-/// Catalog-wide search results, grouped by section in Home order.
+/// The Search tab: one search across every section of the catalog.
+struct SearchTabView: View {
+    @Query private var items: [CatalogItem]
+    @State private var query = ""
+
+    var body: some View {
+        Group {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContentUnavailableView("Search Your Catalog",
+                                       systemImage: "magnifyingglass",
+                                       description: Text("Find any book, comic, manga, movie, show or game."))
+            } else {
+                GlobalSearchResults(items: items, query: query)
+            }
+        }
+        .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $query,
+                    placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Search All Items")
+    }
+}
+
+/// Catalog-wide search results, grouped by section in `CatalogSection.allCases` order.
 /// Matching is case- and diacritic-insensitive (`localizedStandardContains`) on the title.
 struct GlobalSearchResults: View {
     let items: [CatalogItem]
