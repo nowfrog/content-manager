@@ -102,6 +102,20 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     #expect(!FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: true).path))
 }
 
+@MainActor @Test func deleteRejectsEmptyName() throws {
+    let (store, dir) = makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let name = try store.save(imageData: makePNG(width: 30, height: 45))
+
+    for invalid in ["", ".", "..", "../\(dir.lastPathComponent)", "sub/\(name)"] {
+        #expect(throws: CoverError.invalidFileName) {
+            try store.delete(fileName: invalid)
+        }
+    }
+    #expect(FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: false).path))
+    #expect(FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: true).path))
+}
+
 @Test func deleteMissingFileDoesNotThrow() throws {
     let (store, _) = makeStore()
     try store.delete(fileName: "\(UUID().uuidString).jpg")

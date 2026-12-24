@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 enum CoverError: Error {
     case notAnImage
     case writeFailed
+    case invalidFileName
 }
 
 /// Cover images on disk: for each cover a resized JPEG `<uuid>.jpg` and its thumbnail `<uuid>_thumb.jpg`.
@@ -48,6 +49,10 @@ struct CoverStore: Sendable {
 
     /// Removes the cover and its thumbnail. Files that are already gone are not an error.
     func delete(fileName: String) throws {
+        // "" or "." would resolve to the covers directory itself, ".." or "/" could leave it.
+        guard !fileName.isEmpty, fileName != ".", !fileName.contains(".."), !fileName.contains("/") else {
+            throw CoverError.invalidFileName
+        }
         for thumbnail in [false, true] {
             do {
                 try FileManager.default.removeItem(at: url(for: fileName, thumbnail: thumbnail))

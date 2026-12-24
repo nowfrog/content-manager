@@ -66,13 +66,20 @@ struct CoverImage: View {
     }
 
     private func load() async {
-        guard let url, CoverCache.shared.image(for: url) == nil else { return }
+        guard let url else { return }
+        // Hold the image in view state: the cache may evict it at any time.
+        if let cached = CoverCache.shared.image(for: url) {
+            loaded = (url, cached)
+            return
+        }
         let maxPixelSize = thumbnail ? CoverStore.thumbnailPixelSize : CoverStore.maxPixelSize
         let image = await Task.detached(priority: .userInitiated) {
             CoverLoader.load(url, maxPixelSize: maxPixelSize)
         }.value
         guard let image else { return }
         CoverCache.shared.insert(image, for: url)
+        // `task(id: url)` cancels this task when the URL changes: a late result must not replace the newer one.
+        guard !Task.isCancelled else { return }
         loaded = (url, image)
     }
 }
