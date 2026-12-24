@@ -4,7 +4,10 @@ final class SettingsUITests: XCTestCase {
     @MainActor
     private func launchToSettings() -> XCUIApplication {
         let app = XCUIApplication(); app.launchArguments = ["-resetKeychainForUITests"]; app.launch()
-        app.buttons["home.settings"].tap()
+        let tab = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
+        tab.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15))
         return app
     }
 

@@ -3,8 +3,9 @@ import XCTest
 final class HomeUITests: XCTestCase {
     private let ids = ["books", "comics", "mangas", "movies", "tvShows", "videogames"]
     private let labels = ["Books", "Comics", "Mangas", "Movies", "TV Shows", "Videogames"]
+    private let tabs = ["Library", "Add", "Search", "Settings"]
 
-    /// Launches with an in-memory store so counts are deterministic; `seed` adds the sample catalog.
+    /// Launches with an in-memory store; `seed` adds the sample catalog.
     @MainActor
     private func launch(seed: Bool = false, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
@@ -14,47 +15,71 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor
-    private func count(_ id: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["home.count.\(id)"].firstMatch
+    private func tile(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons["home.section.\(id)"]
     }
 
     @MainActor
-    private func expectLabel(_ element: XCUIElement, _ expected: String, _ what: String) {
-        XCTAssertTrue(element.waitForExistence(timeout: 15), "\(what) not found")
-        let exp = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", expected), object: element)
-        XCTAssertEqual(XCTWaiter().wait(for: [exp], timeout: 15), .completed,
-                       "\(what) was \(element.label), expected \(expected)")
+    private func tab(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        app.tabBars.buttons[label]
     }
 
     @MainActor
-    func testHomeShowsSixSectionsInOrder() {
+    func testTabBarHasFourTabsInOrder() {
         let app = launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 15))
+        for label in tabs { XCTAssertTrue(tab(label, in: app).waitForExistence(timeout: 15), "tab \(label) missing") }
+        let buttons = bar.buttons.allElementsBoundByIndex
+        XCTAssertEqual(buttons.count, 4)
+        let ordered = buttons.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+        XCTAssertEqual(ordered, tabs)
+    }
+
+    @MainActor
+    func testLibraryShowsSixTilesInTwoColumns() {
+        let app = launch(seed: true)
         for (id, label) in zip(ids, labels) {
-            let cell = app.buttons["home.section.\(id)"]
-            XCTAssertTrue(cell.waitForExistence(timeout: 15))
-            XCTAssertTrue(cell.label.contains(label))
+            let t = tile(id, in: app)
+            XCTAssertTrue(t.waitForExistence(timeout: 15), "tile \(id) missing")
+            XCTAssertTrue(t.label.contains(label), "tile \(id) label was \(t.label)")
         }
-        // order: each row is below the previous one
-        let ys = ids.map { app.buttons["home.section.\($0)"].frame.minY }
-        XCTAssertEqual(ys, ys.sorted())
-        XCTAssertTrue(app.navigationBars["Content Manager"].exists)
+        XCTAssertTrue(app.navigationBars["Content"].exists)
+        let left = ids.prefix(3).map { tile($0, in: app).frame }
+        let right = ids.suffix(3).map { tile($0, in: app).frame }
+        for column in [left, right] {
+            XCTAssertEqual(Set(column.map { Int($0.minX.rounded()) }).count, 1, "column not aligned: \(column)")
+            XCTAssertEqual(column.map(\.minY), column.map(\.minY).sorted())
+            XCTAssertEqual(Set(column.map(\.minY)).count, 3, "tiles overlap vertically: \(column)")
+        }
+        XCTAssertGreaterThan(right[0].minX, left[0].maxX)
+        // Rows line up across the two columns.
+        for row in 0..<3 { XCTAssertEqual(left[row].minY, right[row].minY, accuracy: 1) }
+        // Nothing touches the screen edges.
+        let screen = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(left[0].minX, screen.minX + 8)
+        XCTAssertLessThan(right[0].maxX, screen.maxX - 8)
+        snapshot(app, named: "01-Library")
     }
 
     @MainActor
-    func testHomeShowsCountsFromSeed() {
-        let app = launch(seed: true)
-        let expected = ["books": "8", "comics": "7", "mangas": "9", "movies": "8", "tvShows": "8", "videogames": "10"]
-        for id in ids {
-            expectLabel(count(id, in: app), expected[id]!, "home.count.\(id)")
-        }
-        XCTAssertTrue(app.staticTexts["LIBRARY"].exists || app.staticTexts["Library"].exists)
-        XCTAssertTrue(app.searchFields["Search All Items"].exists)
-        snapshot(app, named: "01-Home")
+    func testOpeningASectionShowsItsEmptyState() {
+        let app = launch()
+        let t = tile("tvShows", in: app)
+        XCTAssertTrue(t.waitForExistence(timeout: 15))
+        t.tap()
+        XCTAssertTrue(app.navigationBars["TV Shows"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.otherElements["section.placeholder"].exists || app.staticTexts["No items yet"].exists)
+        snapshot(app, named: "02-Section-TVShows")
     }
 
     @MainActor
-    func testGlobalSearchFindsItemInAnySection() {
+    func testSearchTabFindsItemInAnySection() {
         let app = launch(seed: true)
+        let searchTab = tab("Search", in: app)
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 15))
+        searchTab.tap()
+        XCTAssertTrue(app.staticTexts["Search Your Catalog"].waitForExistence(timeout: 15))
         let field = app.searchFields["Search All Items"]
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
@@ -63,7 +88,7 @@ final class HomeUITests: XCTestCase {
             format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Chrono Trigger")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Videogames"].exists || app.staticTexts["VIDEOGAMES"].exists)
-        snapshot(app, named: "01b-Home-Search")
+        snapshot(app, named: "01b-Search")
 
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "chrono trigger".count) + "zzzz")
         let noResults = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "No Results")).firstMatch
@@ -71,25 +96,33 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor
-    func testHomeIsEnglishOnItalianDevice() {
-        let app = launch(extra: ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT"])
+    func testAddTabListsSixSections() {
+        let app = launch()
+        let addTab = tab("Add", in: app)
+        XCTAssertTrue(addTab.waitForExistence(timeout: 15))
+        addTab.tap()
+        XCTAssertTrue(app.navigationBars["Add"].waitForExistence(timeout: 15))
         for (id, label) in zip(ids, labels) {
-            let cell = app.buttons["home.section.\(id)"]
-            XCTAssertTrue(cell.waitForExistence(timeout: 15))
-            XCTAssertTrue(cell.label.contains(label))
+            let row = app.buttons["add.section.\(id)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "add row \(id) missing")
+            XCTAssertTrue(row.label.contains(label))
         }
-        let settings = app.buttons["home.settings"]
-        XCTAssertTrue(settings.exists)
-        XCTAssertTrue(settings.label.contains("Settings"))
+        let ys = ids.map { app.buttons["add.section.\($0)"].frame.minY }
+        XCTAssertEqual(ys, ys.sorted())
+        snapshot(app, named: "01c-Add")
+        app.buttons["add.section.movies"].tap()
+        XCTAssertTrue(app.staticTexts["Add Movies"].waitForExistence(timeout: 15))
     }
 
     @MainActor
-    func testOpeningASectionShowsItsEmptyState() {
-        let app = launch()
-        expectLabel(count("tvShows", in: app), "0", "home.count.tvShows")
-        app.buttons["home.section.tvShows"].tap()
-        XCTAssertTrue(app.navigationBars["TV Shows"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.otherElements["section.placeholder"].exists || app.staticTexts["No items yet"].exists)
-        snapshot(app, named: "02-Section-TVShows")
+    func testHomeIsEnglishOnItalianDevice() {
+        let app = launch(extra: ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT"])
+        for (id, label) in zip(ids, labels) {
+            let t = tile(id, in: app)
+            XCTAssertTrue(t.waitForExistence(timeout: 15))
+            XCTAssertTrue(t.label.contains(label))
+        }
+        XCTAssertTrue(app.navigationBars["Content"].exists)
+        for label in tabs { XCTAssertTrue(tab(label, in: app).exists, "tab \(label) missing") }
     }
 }
