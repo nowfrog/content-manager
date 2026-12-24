@@ -26,7 +26,7 @@ struct LibraryView: View {
         VStack(spacing: spacing) {
             ForEach(sections) { section in
                 NavigationLink {
-                    SectionPlaceholderView(section: section)
+                    SectionView(section: section)
                 } label: {
                     SectionTile(section: section)
                 }

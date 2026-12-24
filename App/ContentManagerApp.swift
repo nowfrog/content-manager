@@ -16,6 +16,13 @@ struct ContentManagerApp: App {
             for key in APIKey.allCases { try? store.delete(account: key.rawValue) }
         }
         inMemory = args.contains("-uiTestingInMemoryStore")
+        // UI tests start from the default sort order.
+        if inMemory {
+            for section in CatalogSection.allCases {
+                UserDefaults.standard.removeObject(forKey: "sort.\(section.rawValue)")
+                UserDefaults.standard.removeObject(forKey: "sort.\(section.rawValue).ascending")
+            }
+        }
         seed = args.contains("-seedSampleCatalog")
         #endif
         // Comic Vine was removed in 0.2.0: drop its leftover key. Runs on every launch; harmless.

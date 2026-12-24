@@ -73,8 +73,7 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(t.waitForExistence(timeout: 15))
         t.tap()
         XCTAssertTrue(app.navigationBars["TV Shows"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.otherElements["section.placeholder"].exists || app.staticTexts["No items yet"].exists)
-        snapshot(app, named: "02-Section-TVShows")
+        XCTAssertTrue(app.staticTexts["No TV Shows Yet"].waitForExistence(timeout: 15))
     }
 
     @MainActor
