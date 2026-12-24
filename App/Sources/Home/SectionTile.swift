@@ -17,9 +17,13 @@ struct SectionTile: View {
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay(alignment: .topTrailing) {
+                // Fixed symbol box so wide glyphs (tv, gamecontroller) never reach the title.
                 Image(systemName: section.systemImage)
+                    .resizable()
                     .symbolVariant(.fill)
-                    .font(.system(size: 56, weight: .semibold))
+                    .fontWeight(.semibold)
+                    .scaledToFit()
+                    .frame(width: 60, height: 44, alignment: .topTrailing)
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
                     .padding(.top, 14)

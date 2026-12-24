@@ -11,9 +11,15 @@ struct AddTabView: View {
                     Button {
                         adding = section
                     } label: {
-                        Label(section.title, systemImage: section.systemImage)
-                            .foregroundStyle(.primary)
+                        Label {
+                            Text(section.title).foregroundStyle(Color.primary)
+                        } icon: {
+                            Image(systemName: section.systemImage)
+                                .symbolVariant(.fill)
+                                .foregroundStyle(section.tileColors.0)
+                        }
                     }
+                    .tint(.primary)
                     .accessibilityIdentifier("add.section.\(section.rawValue)")
                 }
             } footer: {
