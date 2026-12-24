@@ -1,0 +1,116 @@
+import ImageIO
+import OSLog
+import SwiftUI
+import UIKit
+
+/// A 2:3 cover. Without an image (or if its file is missing) it shows a grey tile with title and subtitle.
+struct CoverImage: View {
+    let fileName: String?
+    let title: String
+    let subtitle: String
+    let thumbnail: Bool
+
+    @State private var loaded: (url: URL, image: UIImage)?
+
+    init(fileName: String?, title: String, subtitle: String, thumbnail: Bool) {
+        self.fileName = fileName
+        self.title = title
+        self.subtitle = subtitle
+        self.thumbnail = thumbnail
+    }
+
+    private var url: URL? {
+        fileName.map { CoverStore.shared.url(for: $0, thumbnail: thumbnail) }
+    }
+
+    private var image: UIImage? {
+        guard let url else { return nil }
+        if let cached = CoverCache.shared.image(for: url) { return cached }
+        return loaded?.url == url ? loaded?.image : nil
+    }
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholder
+                }
+            }
+            .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(subtitle.isEmpty ? title : "\(title), \(subtitle)")
+            .accessibilityAddTraits(.isImage)
+            .task(id: url) { await load() }
+    }
+
+    private var placeholder: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.bold())
+                .lineLimit(4)
+            Spacer(minLength: 0)
+            Text(subtitle)
+                .font(.caption)
+                .lineLimit(2)
+        }
+        .multilineTextAlignment(.leading)
+        .foregroundStyle(.primary)
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color(.systemGray4))
+    }
+
+    private func load() async {
+        guard let url, CoverCache.shared.image(for: url) == nil else { return }
+        let maxPixelSize = thumbnail ? CoverStore.thumbnailPixelSize : CoverStore.maxPixelSize
+        let image = await Task.detached(priority: .userInitiated) {
+            CoverLoader.load(url, maxPixelSize: maxPixelSize)
+        }.value
+        guard let image else { return }
+        CoverCache.shared.insert(image, for: url)
+        loaded = (url, image)
+    }
+}
+
+/// Reads and decodes a cover file; safe to call off the main actor.
+enum CoverLoader {
+    private static let logger = Logger(subsystem: "com.nowfrog.contentmanager", category: "covers")
+
+    static func load(_ url: URL, maxPixelSize: Int) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            // Decode here, not on the main thread at first draw.
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else {
+            logger.error("Cover file missing or unreadable: \(url.lastPathComponent, privacy: .public)")
+            return nil
+        }
+        return UIImage(cgImage: image)
+    }
+}
+
+/// Decoded covers in memory. File names are unique per saved image, so entries never go stale.
+private final class CoverCache: @unchecked Sendable {
+    static let shared = CoverCache()
+
+    // NSCache is thread-safe, which is what makes this class Sendable.
+    private let cache = NSCache<NSURL, UIImage>()
+
+    func image(for url: URL) -> UIImage? {
+        cache.object(forKey: url as NSURL)
+    }
+
+    func insert(_ image: UIImage, for url: URL) {
+        cache.setObject(image, forKey: url as NSURL)
+    }
+}
