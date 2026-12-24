@@ -26,12 +26,13 @@ final class SectionUITests: XCTestCase {
     /// Labels of the visible cells in reading order (top to bottom, left to right).
     @MainActor
     private func cellLabels(in app: XCUIApplication) -> [String] {
-        cells(in: app).allElementsBoundByIndex
+        let found: [(frame: CGRect, label: String)] = cells(in: app).allElementsBoundByIndex
             .map { (frame: $0.frame, label: $0.label) }
-            .sorted { a, b in
-                abs(a.frame.minY - b.frame.minY) > 1 ? a.frame.minY < b.frame.minY : a.frame.minX < b.frame.minX
-            }
-            .map(\.label)
+        let ordered = found.sorted { a, b in
+            if abs(a.frame.minY - b.frame.minY) > 1 { return a.frame.minY < b.frame.minY }
+            return a.frame.minX < b.frame.minX
+        }
+        return ordered.map { $0.label }
     }
 
     @MainActor
