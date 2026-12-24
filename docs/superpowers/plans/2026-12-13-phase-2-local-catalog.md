@@ -153,29 +153,32 @@ docs/…                                          spec, roadmap, INSTALL.md upda
 
 ---
 
-### Task 3: Home redesign (HIG), counts, global search; Settings polish
+### Task 3: Tab bar (Library · Add · Search · Settings), Library tiles, catalog-wide search
+
+*Revised 2026-12-24 by the user's request; supersedes the list-style Home. Commits b663268/f46ccfe on the branch implement the old list design and are reworked by this task.*
 
 **Files:**
-- Modify: `App/Sources/Home/HomeView.swift`, `App/Sources/Settings/SettingsView.swift`, `Tests/UI/HomeUITests.swift`
-- Create: `App/Sources/Home/GlobalSearchResults.swift`
+- Create: `App/Sources/Root/RootTabView.swift`, `App/Sources/Home/LibraryView.swift`, `App/Sources/Home/SectionTile.swift`, `App/Sources/Home/SearchTabView.swift` (reuse/rename `GlobalSearchResults.swift`), `App/Sources/Add/AddTabView.swift`
+- Modify: `App/ContentManagerApp.swift` (root = `RootTabView`), `App/Sources/Catalog/CatalogSection.swift` (tile colors), `App/Sources/Settings/SettingsView.swift`, `Tests/UI/HomeUITests.swift`, `Tests/UI/SettingsUITests.swift`
+- Delete: `App/Sources/Home/HomeView.swift` (replaced by `LibraryView`)
 
 **Interfaces:**
 - Consumes: `CatalogItem`, `CatalogSection`, launch args from Task 2.
-- Produces: Home row ids unchanged (`home.section.<raw>`, `home.settings`); count label id `home.count.<raw>`; search field prompt **"Search All Items"**; result rows id `search.result.<uuid>` that push `ItemDetailView(item:)` (Task 8; until then a temporary `Text(item.title)` destination).
+- Produces:
+  - `RootTabView`: SwiftUI `TabView` (system Liquid Glass tab bar) with exactly 4 tabs in this order: **Library** (`square.grid.2x2.fill`), **Add** (`plus.circle.fill`), **Search** (`magnifyingglass`), **Settings** (`gearshape`). Search is an ordinary third tab (NOT `role: .search`, which would detach it to the end). Each tab has its own `NavigationStack`. Tab ids: `tab.library`, `tab.add`, `tab.search`, `tab.settings` (accessibility identifiers on the tab items; UI tests tap `app.tabBars.buttons["Library"]` etc.).
+  - `LibraryView`: `.navigationTitle("Content")`, large title; a `ScrollView` with two columns side by side: **left column Books, Comics, Mangas; right column Movies, TV Shows, Videogames** (top to bottom). Tile ids `home.section.<raw>`; tapping pushes the section screen (`SectionPlaceholderView` until Task 5).
+  - `SectionTile(section:)`: rounded rectangle (continuous corner radius ≈ 28), height ≈ 0.62 × tile width (wide-short like the reference), diagonal `LinearGradient` of the section's two colors, large white SF Symbol (`section.systemImage`, ~56 pt, semibold) at top-right, section title (`.title3.bold()`, white) at bottom-left. **No count, no subtitle.** System spacing between tiles (16 pt grid gutter = the standard layout margin) and the standard horizontal margins.
+  - `CatalogSection.tileColors: (Color, Color)` — books orange→brown, comics red→crimson, mangas pink→magenta, movies red-orange→dark red, tvShows blue→indigo, videogames green→dark green (exact hues builder's choice, vivid like the reference, white text must stay legible).
+  - `SearchTabView`: `.navigationTitle("Search")`, `.searchable(prompt: "Search All Items")` always visible; empty query → `ContentUnavailableView("Search Your Catalog", systemImage: "magnifyingglass", description: Text("Find any book, comic, manga, movie, show or game."))`; results grouped by section (header = section title), row = title + year (secondary), id `search.result.<uuid>`, pushes `Text(item.title)` until Task 8 provides `ItemDetailView`; no match → `ContentUnavailableView.search`. Matching: `localizedStandardContains` on title.
+  - `AddTabView`: `.navigationTitle("Add")`, insetGrouped list of the 6 sections (same order as `CatalogSection.allCases`, `Label(title, systemImage:)`), ids `add.section.<raw>`; tapping one opens the add flow for that section (Task 7 provides `ItemEditorView(mode: .add(section))`; until then a placeholder sheet `Text("Add \(section.title)")`).
+  - Settings tab hosts the existing `SettingsView` (keys, About/version), unchanged except it no longer needs a Home entry row.
 
-Design (exact):
-- `List` with `.listStyle(.insetGrouped)`, `.navigationTitle("Content Manager")`, large title.
-- `.searchable(text:placement: .navigationBarDrawer(displayMode: .always), prompt: "Search All Items")` — this gives the system spacing between the large title and the content.
-- Section with header **"Library"**: the 6 sections in order, each `Label(title, systemImage:)` with the item count trailing in `.secondary`, `.monospacedDigit()`.
-- Separate section: **Settings** row.
-- While the search text is non-empty, the list is replaced by results grouped by section (section header = section title), each row: title + year (secondary); "No Results" via `ContentUnavailableView.search` when empty. Matching: case- and diacritic-insensitive `localizedStandardContains` on title.
-- Settings: keep layout; check it uses `.insetGrouped` and system spacing only.
-
-- [ ] **Step 1: Failing UI tests** — `testHomeShowsCountsFromSeed` (launch with `-uiTestingInMemoryStore -seedSampleCatalog`; `home.count.books` label equals the seeded Books count), `testGlobalSearchFindsItemInAnySection` (type a seeded videogame title → `search.result.*` row with that title exists; type "zzzz" → "No Results"), keep phase-1 Home tests (update the empty-state test: in-memory store without seed shows count "0"). Screenshots `01-Home`, `01b-Home-Search`.
+- [ ] **Step 1: Failing UI tests** (all launched with `-uiTestingInMemoryStore`, waits 15 s): `testTabBarHasFourTabsInOrder` (tab bar buttons labels == ["Library", "Add", "Search", "Settings"] by x position), `testLibraryShowsSixTilesInTwoColumns` (tiles exist; books/comics/mangas share minX and increase in minY; movies/tvShows/videogames share a larger minX; `navigationBars["Content"]` exists), `testTileOpensSection`, `testSearchTabFindsItemInAnySection` (with `-seedSampleCatalog`: type a seeded videogame title → a `search.result.*` row with that title; "zzzz" → "No Results"), `testAddTabListsSixSections`, keep `testHomeIsEnglishOnItalianDevice` adapted to tiles + tab labels. Screenshots `01-Library`, `01b-Search`, `01c-Add`, `03-Settings`.
 - [ ] **Step 2: Push, watch CI** — Expected: new tests FAIL.
-- [ ] **Step 3: Implement** as above; counts via `@Query` per section or one fetch grouped in memory (no N+1 fetches per render).
-- [ ] **Step 4: Push, watch CI; look at the screenshots** — Expected: green. Download `screenshots`, Read `01-Home`: search bar under the large title, "LIBRARY" header, system row heights, counts right-aligned grey, Settings in its own group. Compare with iOS Settings app proportions; fix anything that looks cramped.
-- [ ] **Step 5: Commit** — `feat: HIG home with counts and catalog-wide search`.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Push, watch CI; look at the screenshots** — Library: big title "Content", 2×3 tiles left/right columns as specified, tiles evenly spaced, nothing touching the screen edges, floating glass tab bar with 4 items. Fix anything cramped and re-run.
+- [ ] **Step 5: Commit** — `feat: tab bar with Library tiles, Add, Search and Settings`.
+
 
 ---
 
@@ -201,7 +204,7 @@ Design (exact):
 
 **Files:**
 - Create: `App/Sources/Section/SectionView.swift`, `App/Sources/Catalog/Query/CatalogSort.swift`, `Tests/Unit/CatalogSortTests.swift`, `Tests/UI/SectionUITests.swift`
-- Modify: `App/Sources/Home/HomeView.swift` (destination), delete `App/Sources/Home/SectionPlaceholderView.swift`, update phase-1 UI test that used `section.placeholder`.
+- Modify: `App/Sources/Home/LibraryView.swift` (tile destination), delete `App/Sources/Home/SectionPlaceholderView.swift`, update phase-1 UI test that used `section.placeholder`.
 
 **Interfaces:**
 - Consumes: `CatalogItem`, `CoverImage`.
@@ -242,7 +245,7 @@ Design (exact):
 
 **Files:**
 - Create: `App/Sources/Item/ItemDraft.swift`, `App/Sources/Item/ItemEditorView.swift`, `App/Sources/Item/CoverPickerModifier.swift`, `Tests/Unit/ItemDraftTests.swift`, `Tests/UI/EditorUITests.swift`
-- Modify: `App/Sources/Section/SectionView.swift` (`+` opens the editor sheet)
+- Modify: `App/Sources/Section/SectionView.swift` (`+` opens the editor sheet), `App/Sources/Add/AddTabView.swift` (tapping a section opens the same editor sheet in add mode)
 
 **Interfaces:**
 - Consumes: `CatalogItem`, `ItemYear.parse`, `CatalogSection.defaultStatus`, `CoverStore`.
@@ -264,7 +267,7 @@ Design (exact):
 
 **Files:**
 - Create: `App/Sources/Item/ItemDetailView.swift`, `Tests/UI/DetailUITests.swift`
-- Modify: `SectionView.swift`, `GlobalSearchResults.swift` (real destinations)
+- Modify: `SectionView.swift`, `SearchTabView.swift` (real destinations)
 
 **Interfaces:**
 - Consumes: `CatalogItem`, `CoverImage`, `ItemEditorView`, `.coverPicker`, `CoverStore`.
@@ -284,4 +287,4 @@ Design (exact):
 - [ ] **Step 2:** Secret/PII scan: `git grep -n -I -E "eyJhbGci|gho_|ghp_|Bearer [A-Za-z0-9]|api_key=|client_secret|BEGIN (RSA|EC|PRIVATE)"` and `git ls-files | grep -i -E "backup|\.csv|\.sqlite|IMG_10"` → no output. The local keys file `Desktop\Content\Memory\chiavi-api.txt` is outside the repo and must never be read into tests or fixtures in this phase.
 - [ ] **Step 3:** Look at every CI screenshot one last time for HIG spacing, English-only text, year-only dates.
 - [ ] **Step 4:** PR `phase-2-local-catalog` → `main`, checks green, squash-merge "Phase 2: local catalog (v0.2.0)", tag `v0.2.0`, watch the release run, download the IPA to `C:\Users\Computer\Desktop\Content\ContentManager-0.2.0-<build>.ipa`.
-- [ ] **Step 5:** Archive the SDD ledger to `Memory\Archive\sdd\`, update memory notes, send Stefano the summary (Italian) with what to try on the iPhone (Sideloadly: drag the new IPA over the old app, same Apple ID). **Stop** until he confirms.
+- [ ] **Step 5:** Archive the SDD ledger to `Memory\Archive\sdd\`, update memory notes, send Stefano the summary (Italian) with what to try on the iPhone (Sideloadly: drag the new IPA over the old app, same Apple ID). Do NOT stop (user ruling 2026-12-24): go straight on to Phase 3 (import/export + migration) so the next sideload can import the old backups; deliver both IPAs together.
