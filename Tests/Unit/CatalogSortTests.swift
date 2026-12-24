@@ -1,0 +1,68 @@
+import Foundation
+import Testing
+@testable import ContentManager
+
+@MainActor
+struct CatalogSortTests {
+    private func item(_ title: String, year: ItemYear = ItemYear.none, added: TimeInterval = 0,
+                      section: CatalogSection = .books) -> CatalogItem {
+        let item = CatalogItem(section: section, title: title)
+        item.year = year
+        item.dateAdded = Date(timeIntervalSince1970: added)
+        return item
+    }
+
+    @Test func sortTitlesAreInEnglish() {
+        #expect(CatalogSort.allCases.map(\.title) == ["Title", "Year", "Date Added"])
+    }
+
+    @Test func sortByTitleIgnoresCaseAndAccents() {
+        let items = ["éclair", "Apple", "banana"].map { item($0) }
+        #expect(CatalogSort.title.sorted(items, ascending: true).map(\.title) == ["Apple", "banana", "éclair"])
+        #expect(CatalogSort.title.sorted(items, ascending: false).map(\.title) == ["éclair", "banana", "Apple"])
+    }
+
+    @Test func sortByYearPutsTBAThenNoneLast() {
+        let items = [
+            item("Unknown"),
+            item("Announced", year: .tba),
+            item("Newer", year: .year(2001)),
+            item("Older B", year: .year(1990)),
+            item("Older A", year: .year(1990)),
+        ]
+        #expect(CatalogSort.year.sorted(items, ascending: true).map(\.title)
+                == ["Older A", "Older B", "Newer", "Announced", "Unknown"])
+    }
+
+    /// Descending: TBA is the most recent, a missing year stays last, ties stay alphabetical.
+    @Test func sortByYearDescendingKeepsNoneLast() {
+        let items = [
+            item("Unknown"),
+            item("Older B", year: .year(1990)),
+            item("Announced", year: .tba),
+            item("Older A", year: .year(1990)),
+            item("Newer", year: .year(2001)),
+        ]
+        #expect(CatalogSort.year.sorted(items, ascending: false).map(\.title)
+                == ["Announced", "Newer", "Older A", "Older B", "Unknown"])
+    }
+
+    @Test func sortByDateAddedNewestFirst() {
+        let items = [item("Middle", added: 200), item("Oldest", added: 100), item("Newest", added: 300)]
+        #expect(CatalogSort.dateAdded.sorted(items, ascending: false).map(\.title) == ["Newest", "Middle", "Oldest"])
+        #expect(CatalogSort.dateAdded.sorted(items, ascending: true).map(\.title) == ["Oldest", "Middle", "Newest"])
+    }
+
+    @Test func coverSubtitleIsTheSectionsCreatorField() {
+        let book = item("Book")
+        book.authors = ["First Author", "Second Author"]
+        let movie = item("Movie", section: .movies)
+        movie.directors = ["A Director"]
+        let game = item("Game", section: .videogames)
+        game.platform = "PC"
+        #expect(book.coverSubtitle == "First Author, Second Author")
+        #expect(movie.coverSubtitle == "A Director")
+        #expect(game.coverSubtitle == "PC")
+        #expect(item("Bare").coverSubtitle == "")
+    }
+}
