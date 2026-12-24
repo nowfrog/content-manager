@@ -23,12 +23,25 @@ final class SectionUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "grid.item."))
     }
 
+    /// Frames and labels of the cells, read from one snapshot so a grid that is still
+    /// updating (search, re-sort) cannot lose an element halfway through.
+    @MainActor
+    private func cellSnapshots(in app: XCUIApplication) -> [(frame: CGRect, label: String)] {
+        var found: [(frame: CGRect, label: String)] = []
+        var pending: [any XCUIElementSnapshot] = (try? app.snapshot()).map { [$0] } ?? []
+        while let element = pending.popLast() {
+            if element.elementType == .button && element.identifier.hasPrefix("grid.item.") {
+                found.append((frame: element.frame, label: element.label))
+            }
+            pending.append(contentsOf: element.children)
+        }
+        return found
+    }
+
     /// Labels of the visible cells in reading order (top to bottom, left to right).
     @MainActor
     private func cellLabels(in app: XCUIApplication) -> [String] {
-        let found: [(frame: CGRect, label: String)] = cells(in: app).allElementsBoundByIndex
-            .map { (frame: $0.frame, label: $0.label) }
-        let ordered = found.sorted { a, b in
+        let ordered = cellSnapshots(in: app).sorted { a, b in
             if abs(a.frame.minY - b.frame.minY) > 1 { return a.frame.minY < b.frame.minY }
             return a.frame.minX < b.frame.minX
         }
@@ -54,7 +67,7 @@ final class SectionUITests: XCTestCase {
         expectFirstCell("Dune", in: app)
 
         // Three columns of 2:3 covers.
-        let frames = cells(in: app).allElementsBoundByIndex.map(\.frame)
+        let frames = cellSnapshots(in: app).map { $0.frame }
         XCTAssertEqual(Set(frames.map { Int($0.minX.rounded()) }).count, 3, "columns: \(frames)")
         for frame in frames { XCTAssertEqual(frame.height / frame.width, 1.5, accuracy: 0.05) }
 
