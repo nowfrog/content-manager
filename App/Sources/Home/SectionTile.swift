@@ -9,7 +9,7 @@ struct SectionTile: View {
     private let cornerRadius: CGFloat = 28
     private let heightRatio: CGFloat = 0.62
     private let titleInset: CGFloat = 18
-    private let badgeSize: CGFloat = 30
+    private let badgeSize: CGFloat = 26
 
     var body: some View {
         let colors = section.tileColors
@@ -41,14 +41,14 @@ struct SectionTile: View {
     private func artwork(size: CGSize) -> some View {
         let w = size.width, h = size.height
         // Main symbol box: right half, upper-middle, so its bottom stays above the title row.
-        let mainBox = CGSize(width: w * 0.42, height: h * 0.52)
-        let mainCenter = CGPoint(x: w * 0.71, y: h * 0.10 + mainBox.height / 2)
+        let mainBox = CGSize(width: w * 0.36, height: h * 0.46)
+        let mainCenter = CGPoint(x: w * 0.68, y: h * 0.38)
         return ZStack(alignment: .topLeading) {
             // Watermark: huge faint copy bleeding off the right and bottom edges.
             symbol(section.tileSymbol)
                 .frame(width: h * 1.25, height: h * 1.25)
                 .rotationEffect(.degrees(12))
-                .foregroundStyle(.white.opacity(0.10))
+                .foregroundStyle(.white.opacity(0.08))
                 .position(x: w * 0.86, y: h * 0.78)
 
             symbol(section.tileSymbol)
@@ -65,17 +65,17 @@ struct SectionTile: View {
                 .rotationEffect(.degrees(-8))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
-                .position(x: w - 14 - badgeSize / 2, y: h - 18 - badgeSize / 2)
+                .position(x: w - 16 - badgeSize / 2, y: h - 16 - badgeSize / 2)
 
             // Title: bottom-left, kept clear of the badge column; long titles scale down.
             Text(section.title)
-                .font(.title2.bold())
+                .font(.title3.bold())
                 .fontDesign(.rounded)
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-                .frame(width: w - titleInset - badgeSize - 14 - 8, alignment: .leading)
+                .frame(width: w - titleInset - badgeSize - 16 - 14, alignment: .leading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.leading, titleInset)
                 .padding(.bottom, titleInset)
