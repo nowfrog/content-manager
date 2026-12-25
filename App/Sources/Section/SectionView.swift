@@ -14,8 +14,6 @@ struct SectionView: View {
     @State private var showsEditor = false
     @State private var openItem: CatalogItem?
 
-    private let columns = Array(repeating: GridItem(.flexible()), count: 3)
-
     init(section: CatalogSection) {
         self.section = section
         let raw = section.rawValue
@@ -26,14 +24,11 @@ struct SectionView: View {
 
     private var sort: CatalogSort { CatalogSort(rawValue: sortRaw) ?? .title }
 
-    private var searchedItems: [CatalogItem] {
+    private var searchedItems: [CatalogItem] { Self.search(items, for: query) }
+
+    fileprivate static func search(_ items: [CatalogItem], for query: String) -> [CatalogItem] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return needle.isEmpty ? items : items.filter { $0.title.localizedStandardContains(needle) }
-    }
-
-    /// Sorted in memory: a `SortDescriptor` cannot express the TBA/no-year order.
-    private var visibleItems: [CatalogItem] {
-        sort.sorted(filter.apply(searchedItems), ascending: ascending)
     }
 
     /// Oldest first: filter values take the spelling that was added first.
@@ -66,20 +61,15 @@ struct SectionView: View {
 
     @ViewBuilder
     private var content: some View {
-        let visible = visibleItems
         if items.isEmpty {
             ContentUnavailableView("No \(section.title) Yet",
                                    systemImage: section.systemImage,
                                    description: Text("Tap + to add one."))
                 .accessibilityIdentifier("section.empty")
-        } else if visible.isEmpty && filter.selections.isEmpty {
-            ContentUnavailableView.search(text: query)
-        } else if visible.isEmpty {
-            ContentUnavailableView("No Matches",
-                                   systemImage: "line.3.horizontal.decrease",
-                                   description: Text("Remove a filter to see more."))
         } else {
-            grid(visible)
+            SectionResults(items: items, query: query, filter: filter, sort: sort,
+                           ascending: ascending) { openItem = $0 }
+                .equatable()
         }
     }
 
@@ -108,24 +98,6 @@ struct SectionView: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
-    }
-
-    private func grid(_ items: [CatalogItem]) -> some View {
-        ScrollView {
-            LazyVGrid(columns: columns) {
-                ForEach(items) { item in
-                    Button {
-                        openItem = item
-                    } label: {
-                        CoverImage(fileName: item.coverFileName, title: item.title,
-                                   subtitle: item.coverSubtitle, thumbnail: true)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("grid.item.\(item.id.uuidString)")
-                }
-            }
-            .padding()
-        }
     }
 
     @ToolbarContentBuilder
@@ -157,6 +129,68 @@ struct SectionView: View {
             }
             .accessibilityIdentifier("section.add")
         }
+    }
+}
+
+/// The items that match the search and the filters, in order. Searching, filtering and sorting
+/// a large section is slow, so this is a view of its own: it is evaluated again only when its
+/// inputs differ (`==`) or a value it read from an item changes, not when the screen around it
+/// changes, as when an item is opened. `onOpen` is left out of `==`.
+private struct SectionResults: View, @MainActor Equatable {
+    let items: [CatalogItem]
+    let query: String
+    let filter: CatalogFilter
+    let sort: CatalogSort
+    let ascending: Bool
+    let onOpen: (CatalogItem) -> Void
+
+    private let columns = Array(repeating: GridItem(.flexible()), count: 3)
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.query == rhs.query && lhs.filter == rhs.filter && lhs.sort == rhs.sort
+            && lhs.ascending == rhs.ascending && lhs.items.elementsEqual(rhs.items, by: ===)
+    }
+
+    var body: some View {
+        // Sorted in memory: a `SortDescriptor` cannot express the TBA/no-year order.
+        let visible = sort.sorted(filter.apply(SectionView.search(items, for: query)), ascending: ascending)
+        if visible.isEmpty && filter.selections.isEmpty {
+            ContentUnavailableView.search(text: query)
+        } else if visible.isEmpty {
+            ContentUnavailableView("No Matches",
+                                   systemImage: "line.3.horizontal.decrease",
+                                   description: Text("Remove a filter to see more."))
+        } else {
+            grid(visible)
+        }
+    }
+
+    private func grid(_ items: [CatalogItem]) -> some View {
+        ScrollView {
+            LazyVGrid(columns: columns) {
+                ForEach(items) { item in
+                    Button {
+                        onOpen(item)
+                    } label: {
+                        GridCover(item: item)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("grid.item.\(item.id.uuidString)")
+                }
+            }
+            .padding()
+        }
+    }
+}
+
+/// An item's cover in the grid. A view of its own, so that it follows the item's changes.
+private struct GridCover: View {
+    let item: CatalogItem
+
+    var body: some View {
+        CoverImage(fileName: item.coverFileName, title: item.title,
+                   subtitle: item.coverSubtitle, thumbnail: true)
+            .clipShape(.rect(cornerRadius: 8, style: .continuous))
     }
 }
 
