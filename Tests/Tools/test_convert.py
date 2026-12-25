@@ -428,6 +428,75 @@ class TVfrogPrefixTests(Fixture):
         self.assertEqual(unmatched, [("Sample: One", False), ("Sample: Two", False)])
 
 
+class WatchlistTests(Fixture):
+    convert_frog = TVfrogPrefixTests.convert_frog
+
+    def issues(self):
+        return [i["detail"] for i in self.catalog()["issues"] if i["kind"] == "unmatched"]
+
+    def test_unfollowed_title_is_never_prefix_matched(self):
+        tv, unmatched = self.convert_frog(["Sample"], ["Sample"],
+                                          [("Sample", "S01E01"), ("Sample: Spin-off", "S05E05")])
+        self.assertEqual(tv, [{"nextEpisode": "S01E01", "allAiredWatched": False}])
+        self.assertEqual(unmatched, [("Sample: Spin-off", False)])
+
+    def test_unfollowed_title_matches_exactly(self):
+        tv, unmatched = self.convert_frog(["Sample"], ["Sample: The Subtitle"], [("sample", "S02E02")])
+        self.assertEqual(tv, [{"nextEpisode": "S02E02", "allAiredWatched": False}])
+        self.assertEqual(unmatched, [])
+
+    def test_second_entry_for_a_show_never_overwrites_the_first(self):
+        tv, unmatched = self.convert_frog(["Sample"], ["Sample: The Subtitle"],
+                                          [("Sample", "S01E01"), ("Sample: The Subtitle", "S05E05")])
+        self.assertEqual(tv, [{"nextEpisode": "S01E01", "allAiredWatched": False}])
+        self.assertEqual(unmatched, [("Sample: The Subtitle", False)])
+        self.assertIn("'Sample'", self.issues()[0])
+        self.assertIn("'Sample: The Subtitle'", self.issues()[0])
+
+
+class CoverAndErrorTests(Fixture):
+    def cover_of(self, data):
+        (self.inventory / "one.png").write_bytes(data)
+        self.offline()
+        details = [i["detail"] for i in self.catalog()["issues"] if "'Test Game'" in i["detail"]]
+        return self.items()["Test Game"]["cover"], details
+
+    def test_cover_over_30_mb_is_left_out(self):
+        cover, details = self.cover_of(PNG + bytes(30_000_000))
+        self.assertIsNone(cover)
+        self.assertEqual(details, ["The cover of 'Test Game' is over 30 MB."])
+
+    def test_only_heic_brands_are_heic(self):
+        for brand in (b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1"):
+            self.assertEqual(self.convert.image_extension(b"\0\0\0\x18ftyp" + brand), "heic", brand)
+        for brand in (b"avif", b"mp42", b"isom"):
+            cover, details = self.cover_of(b"\0\0\0\x18ftyp" + brand)
+            self.assertIsNone(cover, brand)
+            self.assertEqual(details, ["Couldn't read the cover of 'Test Game'."])
+
+    def test_malformed_input_is_a_one_line_error(self):
+        broken = [
+            lambda: self.write_frog([1, 2]),  # TypeError
+            lambda: (self.dir / "TVFROG_1.json").write_bytes(b"\xff\xfe{"),  # UnicodeDecodeError
+            lambda: self.write_games([game("G-1", "A") + "\n" + "x" * 200_000]),  # csv.Error
+            lambda: make_books_year(self.dir / "BOOKBUDDY_1.backup"),  # ValueError
+        ]
+        for number, damage in enumerate(broken):
+            self.write_frog(FROG)
+            self.write_games(GAMES)
+            damage()
+            code, _, err = self.run_tool("--offline")
+            self.assertEqual(code, 1, number)
+            self.assertRegex(err, r"\AError: [^\n]+\n\Z", number)
+            self.assertFalse(self.out.exists())
+
+
+def make_books_year(path):
+    path.unlink()
+    make_books(path, [{"Z_PK": 1, "ZSTATUS": 1, "ZCATEGORY": 1, "ZADDEDDATE": T0, "ZSERIESVOLUME": "three",
+                       "ZGLOBALUNIQUEID": "B-1", "ZTITLE": "A"}])
+
+
 class LinkingTests(Fixture):
     def fake(self, responses):
         self.calls = []

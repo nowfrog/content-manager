@@ -34,5 +34,8 @@ The report on standard output shows items in and out per source, statuses before
 covers written, import problems and unmatched items. The last two also become Issues in the app.
 
 The tool exits with code 1 and writes nothing when it finds a value it doesn't know (all of them are
-listed), a missing or duplicate source file, or a failed request. Running it again gives items the same
-ids, so importing with Merge adds no duplicates.
+listed), a missing or duplicate source file, or a failed request.
+
+Running it again gives items the same ids, so importing with Merge adds no duplicates. The exception is
+an Inventory row with neither a uuid nor a cover file named `<uuid>_cover.<ext>`: its id depends on the
+row's position in `games.csv`.

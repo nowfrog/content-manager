@@ -25,6 +25,8 @@ from pathlib import Path
 USER_AGENT = "content-manager-migration"
 TMDB = "https://api.themoviedb.org/3"
 TVMAZE = "https://api.tvmaze.com"
+MAX_COVER_BYTES = 30_000_000  # the app refuses larger cover entries
+HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"heim", b"heis", b"mif1", b"msf1")
 CORE_DATA_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
 
 SOURCES = ("bookbuddy", "moviebuddy", "inventory")
@@ -95,7 +97,9 @@ class Conversion:
         item.update(fields)
         if has_cover:
             extension = image_extension(cover)
-            if extension:
+            if extension and len(cover) > MAX_COVER_BYTES:
+                self.add_issue("import", title, f"The cover of '{title}' is over 30 MB.")
+            elif extension:
                 item["cover"] = f"covers/{item_id}.{extension}"
                 self.covers[item["cover"]] = bytes(cover)
             else:
@@ -118,7 +122,7 @@ def image_extension(data):
         return "png"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    if data[4:8] == b"ftyp":
+    if data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS:
         return "heic"
     if data.startswith((b"GIF87a", b"GIF89a")):
         return "gif"
@@ -356,26 +360,36 @@ def apply_tvfrog(data, conversion):
                                   "TV show being watched in MovieBuddy.")
 
     followed = {show["id"] for show in matched.values()}
-    waiting = {}  # show id -> next episode
+    waiting = {}  # show id -> (TVfrog title, next episode)
     for entry in data["watchlist"]:
         key, episode = normalize(entry["title"]), entry.get("next")
-        # A title TVfrog also follows keeps that entry's result; any other is matched the same way.
-        show = matched.get(key) if key in found else find(key)[0]
+        # A followed title keeps that entry's result; any other must be a show's exact title.
+        if key in found:
+            show = matched.get(key)
+        else:
+            show = watching[key][0] if len(watching.get(key, [])) == 1 else None
         if not isinstance(episode, str) or not re.fullmatch(r"S[0-9]{2,}E[0-9]{2,}", episode):
             conversion.unknown.append(f"TVfrog '{entry['title']}': unknown next episode {episode!r}")
-        elif show and show["id"] in followed:
-            waiting[show["id"]] = episode
-        else:
+        elif not show:
             unmatched(entry["title"], f"TVfrog has a next episode for '{entry['title']}', "
                                       "but no matched TV show.")
+        elif show["id"] in waiting:
+            first = waiting[show["id"]][0]
+            unmatched(entry["title"], f"TVfrog's next episodes for '{first}' and '{entry['title']}' are for "
+                                      f"the same TV show: only the one for '{first}' was kept.")
+        else:
+            waiting[show["id"]] = (entry["title"], episode)
+            followed.add(show["id"])
 
     for show in shows:
         if show["status"] == "watching" and show["id"] not in followed | contested:
             unmatched(show["title"], f"'{show['title']}' is Watching but TVfrog doesn't follow it "
                                      "\u2014 episodes not marked.")
 
-    for show in matched.values():
-        next_episode = waiting.get(show["id"])
+    for show in shows:
+        if show["id"] not in followed:
+            continue
+        next_episode = waiting.get(show["id"], (None, None))[1]
         show["tv"] = {"nextEpisode": next_episode, "allAiredWatched": next_episode is None}
 
 
@@ -534,9 +548,10 @@ def main(argv=None, fetch_json=None):
     args = parser.parse_args(argv)
     try:
         convert(args.backups, args.out, args.tmdb_token_file, args.offline, fetch_json)
-    except (ConversionError, OSError, sqlite3.Error, json.JSONDecodeError, KeyError) as error:
+    except (ConversionError, OSError, sqlite3.Error, csv.Error, KeyError, TypeError,
+            ValueError) as error:  # ValueError covers bad JSON and bad encodings
         message = f"missing key {error}" if isinstance(error, KeyError) else error
-        print(f"error: {message}", file=sys.stderr)
+        print(f"Error: {message}", file=sys.stderr)
         return 1
     return 0
 
