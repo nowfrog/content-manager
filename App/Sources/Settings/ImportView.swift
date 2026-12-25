@@ -10,6 +10,8 @@ struct ImportView: View {
     @State private var choosing = false
     @State private var job: ImportJob?
     @State private var failure: String?
+    @State private var replaced = false
+    @Environment(\.catalogReplaced) private var catalogReplaced
 
     var body: some View {
         Button("Import", systemImage: "square.and.arrow.down") { start() }
@@ -25,7 +27,14 @@ struct ImportView: View {
             }
             // The job holds the file from here on.
             .onChange(of: choosing) { if !choosing { picked = nil } }
-            .fullScreenCover(item: $job) { ImportProgressView(job: $0) }
+            // The other tabs start over only once the cover is gone: doing it under the result
+            // alert takes the alert away.
+            .fullScreenCover(item: $job, onDismiss: {
+                if replaced { catalogReplaced() }
+                replaced = false
+            }) { job in
+                ImportProgressView(job: job) { replaced = true }
+            }
             .alert("Import Failed", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
                    presenting: failure) { _ in
                 Button("OK") {}
@@ -84,9 +93,10 @@ private struct ImportJob: Identifiable {
 /// Runs an import, covering the app so that nothing changes under it, and reports how it went.
 private struct ImportProgressView: View {
     let job: ImportJob
+    /// Called when the catalog has been replaced.
+    let onReplace: () -> Void
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.catalogReplaced) private var catalogReplaced
     @State private var fraction = 0.0
     @State private var started = false
     @State private var outcome: Outcome?
@@ -119,7 +129,7 @@ private struct ImportProgressView: View {
         let importer = CatalogImporter(context: ModelContext(modelContext.container), coverStore: .shared)
         do {
             let summary = try await importer.run(job.archive.reader, mode: job.mode) { fraction = $0 }
-            if job.mode == .replace { catalogReplaced() }
+            if job.mode == .replace { onReplace() }
             var lines: [String] = []
             if summary.duplicatesSkipped > 0 { lines.append("\(summary.duplicatesSkipped) duplicates skipped") }
             if summary.issues > 0 { lines.append("\(summary.issues) issues — see Settings › Issues") }
