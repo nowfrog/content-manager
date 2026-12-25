@@ -16,14 +16,17 @@ struct ContentManagerApp: App {
             for key in APIKey.allCases { try? store.delete(account: key.rawValue) }
         }
         inMemory = args.contains("-uiTestingInMemoryStore")
-        // UI tests start from the default sort order.
+        // UI tests start from the default sort order and without earlier covers.
         if inMemory {
+            // Usually there is nothing to remove.
+            try? FileManager.default.removeItem(at: CoverStore.uiTestingDirectory)
             for section in CatalogSection.allCases {
                 UserDefaults.standard.removeObject(forKey: "sort.\(section.rawValue)")
                 UserDefaults.standard.removeObject(forKey: "sort.\(section.rawValue).ascending")
             }
         }
-        seed = args.contains("-seedSampleCatalog")
+        // Sample data only ever goes into the in-memory catalog, never into the stored one.
+        seed = inMemory && args.contains("-seedSampleCatalog")
         if args.contains("-uiTestingResetStore") { CatalogStore.deletePersistentStore() }
         #endif
         // Comic Vine was removed in 0.2.0: drop its leftover key. Runs on every launch; harmless.
@@ -34,10 +37,18 @@ struct ContentManagerApp: App {
         #if DEBUG
         if seed, case .success(let c) = result {
             CatalogStore.seedSample(into: c.mainContext)
-            try? c.mainContext.save()
+            do {
+                try c.mainContext.save()
+            } catch {
+                assertionFailure("Could not save the sample catalog: \(error)")
+            }
             if ProcessInfo.processInfo.arguments.contains("-uiTestingSeedCovers") {
                 Task { @MainActor in
-                    try? await CatalogStore.seedCovers(into: c.mainContext, coverStore: .shared)
+                    do {
+                        try await CatalogStore.seedCovers(into: c.mainContext, coverStore: .shared)
+                    } catch {
+                        assertionFailure("Could not seed the sample covers: \(error)")
+                    }
                 }
             }
         }

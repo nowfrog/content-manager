@@ -167,6 +167,71 @@ struct ItemDraftTests {
         #expect(hasNoFiles(old, in: store))
     }
 
+    /// An item the editor would not accept can still change its cover, and nothing else.
+    @Test func coverChangesSkipValidationAndLeaveOtherValues() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .books, title: "")
+        item.year = .year(0)
+        item.notes = "  as   stored  "
+        item.authors = [" A ", ""]
+        item.status = .beingRead
+        _ = try inserted(item, in: container)
+
+        func expectOtherValuesUntouched() {
+            #expect(item.title == "")
+            #expect(item.year == .year(0))
+            #expect(item.notes == "  as   stored  ")
+            #expect(item.authors == [" A ", ""])
+            #expect(item.status == .beingRead)
+        }
+
+        try await ItemDraft.changeCover(of: item, to: makePNG(), coverStore: store)
+        let first = try #require(item.coverFileName)
+        #expect(hasFiles(first, in: store))
+        expectOtherValuesUntouched()
+
+        try await ItemDraft.changeCover(of: item, to: makePNG(), coverStore: store)
+        let second = try #require(item.coverFileName)
+        #expect(hasFiles(second, in: store))
+        #expect(hasNoFiles(first, in: store))
+
+        await #expect(throws: CoverError.notAnImage) {
+            try await ItemDraft.changeCover(of: item, to: Data("hello".utf8), coverStore: store)
+        }
+        #expect(item.coverFileName == second)
+
+        try await ItemDraft.changeCover(of: item, to: nil, coverStore: store)
+        #expect(item.coverFileName == nil)
+        #expect(hasNoFiles(second, in: store))
+        #expect(!container.mainContext.hasChanges)
+        expectOtherValuesUntouched()
+    }
+
+    @Test func coverChangeOfADeletedItemThrowsAndLeavesNoFiles() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = try inserted(CatalogItem(section: .books, title: "Dune"), in: container)
+        container.mainContext.delete(item)
+
+        await #expect(throws: ItemGone.self) {
+            try await ItemDraft.changeCover(of: item, to: makePNG(), coverStore: store)
+        }
+        #expect(fileCount(in: dir) == 0)
+    }
+
+    @Test func savingANewTBAGameMakesItUpcoming() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var draft = ItemDraft(section: .videogames)
+        draft.title = "Announced"
+        draft.yearText = "TBA"
+        let item = try await draft.makeItem(section: .videogames, coverStore: store)
+        #expect(item.status == .upcoming)
+    }
+
     @Test(arguments: [false, true])
     func applyToDeletedItemThrowsAndLeavesNoFiles(deletionSaved: Bool) async throws {
         let (store, dir) = makeStore()
@@ -185,6 +250,7 @@ struct ItemDraftTests {
     }
 
     @Test func alertMessagesAreReadable() {
+        #expect(CoverError.notAnImage.localizedDescription == "Couldn't use this image.")
         let errors: [any Error] = [CoverError.notAnImage, CoverError.writeFailed, CoverError.invalidFileName,
                                    ItemGone(), InvalidDraft(message: "Title is required")]
         for error in errors {

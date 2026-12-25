@@ -216,7 +216,7 @@ struct ItemDetailView: View {
                 Button("Change Cover", systemImage: "photo") { showsCoverPicker = true }
                 if item.coverFileName != nil {
                     Button("Remove Cover", systemImage: "minus.circle") {
-                        Task { await changeCover { $0.removeCover = true } }
+                        Task { await changeCover(to: nil) }
                     }
                 }
                 Divider()
@@ -234,7 +234,7 @@ struct ItemDetailView: View {
             }
             // Likewise for the choice of where a new cover comes from.
             .coverPicker(isPresented: $showsCoverPicker, isLoading: $isLoadingCover) { data in
-                await changeCover { $0.pendingCoverData = data }
+                await changeCover(to: data)
             }
         }
     }
@@ -252,20 +252,18 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Changes only the cover, through the draft that owns the lifecycle of cover files.
-    private func changeCover(_ change: (inout ItemDraft) -> Void) async {
+    /// Changes only the cover, or removes it when `data` is nil.
+    private func changeCover(to data: Data?) async {
         // It can have been deleted from another tab while the image was loading.
         guard !isGone else { return }
-        var draft = ItemDraft(item: item)
-        change(&draft)
-        // Controls stay off meanwhile: the draft would write back the values it was made with.
+        // Controls stay off meanwhile, so that two changes cannot overlap.
         isSavingCover = true
         defer { isSavingCover = false }
         do {
-            try await draft.apply(to: item, coverStore: .shared)
+            try await ItemDraft.changeCover(of: item, to: data, coverStore: .shared)
         } catch {
             errorMessage = if case CoverError.notAnImage = error {
-                "Couldn't use this image."
+                error.localizedDescription
             } else {
                 "Couldn't save changes."
             }

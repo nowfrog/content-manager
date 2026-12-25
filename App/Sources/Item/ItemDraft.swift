@@ -70,30 +70,47 @@ struct ItemDraft: Equatable {
     @MainActor
     func apply(to item: CatalogItem, coverStore: CoverStore) async throws {
         try checkValid()
-        let newCover = try await storePendingCover(in: coverStore)
+        try await Self.commit(to: item, coverData: pendingCoverData, removeCover: removeCover,
+                              coverStore: coverStore) { write(to: $0) }
+    }
+
+    /// Replaces an item's cover, or removes it when `data` is nil, and saves. Nothing else is
+    /// validated or rewritten, so it works on any stored item. Cover files and errors are
+    /// handled as in `apply`.
+    @MainActor
+    static func changeCover(of item: CatalogItem, to data: Data?, coverStore: CoverStore) async throws {
+        try await commit(to: item, coverData: data, removeCover: data == nil,
+                         coverStore: coverStore) { _ in }
+    }
+
+    /// Stores the new cover, then changes the item and saves it.
+    @MainActor
+    private static func commit(to item: CatalogItem, coverData: Data?, removeCover: Bool,
+                               coverStore: CoverStore, changes: (CatalogItem) -> Void) async throws {
+        let newCover = try await store(coverData, in: coverStore)
         // The item can be deleted while the cover is being encoded.
         guard let context = item.modelContext, !item.isDeleted else {
-            if let newCover { Self.deleteCover(newCover, in: coverStore) }
+            if let newCover { deleteCover(newCover, in: coverStore) }
             throw ItemGone()
         }
         let oldCover = item.coverFileName
-        write(to: item)
+        changes(item)
         if newCover != nil || removeCover { item.coverFileName = newCover }
         do {
             try context.save()
         } catch {
             context.rollback()
-            if let newCover { Self.deleteCover(newCover, in: coverStore) }
+            if let newCover { deleteCover(newCover, in: coverStore) }
             throw error
         }
-        if let oldCover, oldCover != item.coverFileName { Self.deleteCover(oldCover, in: coverStore) }
+        if let oldCover, oldCover != item.coverFileName { deleteCover(oldCover, in: coverStore) }
     }
 
     /// A new item with the draft's values, not yet inserted in a context.
     @MainActor
     func makeItem(section: CatalogSection, coverStore: CoverStore) async throws -> CatalogItem {
         try checkValid()
-        let cover = try await storePendingCover(in: coverStore)
+        let cover = try await Self.store(pendingCoverData, in: coverStore)
         let item = CatalogItem(section: section, title: "")
         write(to: item)
         item.coverFileName = cover
@@ -115,8 +132,8 @@ struct ItemDraft: Equatable {
     }
 
     /// Resizing and encoding are slow: they run off the main actor.
-    private func storePendingCover(in coverStore: CoverStore) async throws -> String? {
-        guard let data = pendingCoverData else { return nil }
+    private static func store(_ data: Data?, in coverStore: CoverStore) async throws -> String? {
+        guard let data else { return nil }
         return try await Task.detached(priority: .userInitiated) {
             try coverStore.save(imageData: data)
         }.value

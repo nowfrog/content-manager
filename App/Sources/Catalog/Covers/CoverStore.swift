@@ -10,7 +10,7 @@ enum CoverError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notAnImage: "This file isn't an image."
+        case .notAnImage: "Couldn't use this image."
         case .writeFailed: "The cover couldn't be saved."
         case .invalidFileName: "The cover file has an invalid name."
         }
@@ -24,7 +24,20 @@ struct CoverStore: Sendable {
     private static let jpegQuality = 0.85
 
     /// The app's covers, in Application Support/Covers.
-    static let shared = CoverStore(directory: URL.applicationSupportDirectory.appendingPathComponent("Covers", isDirectory: true))
+    static let shared = CoverStore(directory: sharedDirectory)
+
+    #if DEBUG
+    /// Where covers go while the catalog is in memory, so that they never join the real ones.
+    static let uiTestingDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("UITestingCovers", isDirectory: true)
+    #endif
+
+    private static var sharedDirectory: URL {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uiTestingInMemoryStore") { return uiTestingDirectory }
+        #endif
+        return URL.applicationSupportDirectory.appendingPathComponent("Covers", isDirectory: true)
+    }
 
     private let directory: URL
 
