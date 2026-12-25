@@ -8,6 +8,8 @@ struct ItemDetailView: View {
     @State private var showsEditor = false
     @State private var showsCoverPicker = false
     @State private var confirmsDelete = false
+    /// True while a picked image is being read.
+    @State private var isLoadingCover = false
     @State private var isSavingCover = false
     @State private var errorMessage: String?
 
@@ -16,6 +18,9 @@ struct ItemDetailView: View {
     /// The item can be deleted from another tab while this screen is still on a stack,
     /// and reading a deleted model's values is not safe.
     private var isGone: Bool { item.modelContext == nil || item.isDeleted }
+
+    /// Editing and deleting wait while the cover is changing.
+    private var isChangingCover: Bool { isLoadingCover || isSavingCover }
 
     var body: some View {
         ZStack {
@@ -51,7 +56,7 @@ struct ItemDetailView: View {
         .sheet(isPresented: $showsEditor) {
             ItemEditorView(mode: .edit(item))
         }
-        .coverPicker(isPresented: $showsCoverPicker) { data in
+        .coverPicker(isPresented: $showsCoverPicker, isLoading: $isLoadingCover) { data in
             await changeCover { $0.pendingCoverData = data }
         }
     }
@@ -62,7 +67,7 @@ struct ItemDetailView: View {
         CoverImage(fileName: item.coverFileName, title: item.title, subtitle: item.coverSubtitle,
                    thumbnail: false, keepsImageShape: true)
             .overlay {
-                if isSavingCover {
+                if isChangingCover {
                     ZStack {
                         Color.black.opacity(0.4)
                         ProgressView()
@@ -100,7 +105,7 @@ struct ItemDetailView: View {
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
         }
-        .disabled(isSavingCover)
+        .disabled(isChangingCover)
     }
 
     private var statusRow: some View {
@@ -205,7 +210,7 @@ struct ItemDetailView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button("Edit") { showsEditor = true }
-                .disabled(isSavingCover)
+                .disabled(isChangingCover)
                 .accessibilityIdentifier("detail.edit")
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -222,7 +227,7 @@ struct ItemDetailView: View {
             } label: {
                 Label("More", systemImage: "ellipsis")
             }
-            .disabled(isSavingCover)
+            .disabled(isChangingCover)
             .accessibilityIdentifier("detail.more")
             // On the button that asks, so the question opens from it.
             .confirmationDialog(Text(verbatim: "Delete \"\(item.title)\"? This can't be undone."),
@@ -248,6 +253,8 @@ struct ItemDetailView: View {
 
     /// Changes only the cover, through the draft that owns the lifecycle of cover files.
     private func changeCover(_ change: (inout ItemDraft) -> Void) async {
+        // It can have been deleted from another tab while the image was loading.
+        guard !isGone else { return }
         var draft = ItemDraft(item: item)
         change(&draft)
         // Controls stay off meanwhile: the draft would write back the values it was made with.
