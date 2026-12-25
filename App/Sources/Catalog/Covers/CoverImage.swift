@@ -23,7 +23,7 @@ struct CoverImage: View {
     }
 
     private var url: URL? {
-        fileName.map { CoverStore.shared.url(for: $0, thumbnail: thumbnail) }
+        fileName.flatMap { CoverStore.shared.url(for: $0, thumbnail: thumbnail) }
     }
 
     private var image: UIImage? {
@@ -131,13 +131,19 @@ private final class CoverCache: @unchecked Sendable {
     static let shared = CoverCache()
 
     // NSCache is thread-safe, which is what makes this class Sendable.
-    private let cache = NSCache<NSURL, UIImage>()
+    private let cache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
 
     func image(for url: URL) -> UIImage? {
         cache.object(forKey: url as NSURL)
     }
 
     func insert(_ image: UIImage, for url: URL) {
-        cache.setObject(image, forKey: url as NSURL)
+        // The cost is the size of the decoded bitmap.
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        cache.setObject(image, forKey: url as NSURL, cost: cost)
     }
 }

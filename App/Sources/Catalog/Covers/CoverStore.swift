@@ -1,18 +1,19 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import OSLog
 import UniformTypeIdentifiers
 
 enum CoverError: LocalizedError {
     case notAnImage
     case writeFailed
-    case invalidFileName
+    case invalidName
 
     var errorDescription: String? {
         switch self {
         case .notAnImage: "Couldn't use this image."
         case .writeFailed: "The cover couldn't be saved."
-        case .invalidFileName: "The cover file has an invalid name."
+        case .invalidName: "The cover file has an invalid name."
         }
     }
 }
@@ -22,6 +23,7 @@ struct CoverStore: Sendable {
     static let maxPixelSize = 1000
     static let thumbnailPixelSize = 360
     private static let jpegQuality = 0.85
+    private static let logger = Logger(subsystem: "com.nowfrog.contentmanager", category: "covers")
 
     /// The app's covers, in Application Support/Covers.
     static let shared = CoverStore(directory: sharedDirectory)
@@ -52,9 +54,10 @@ struct CoverStore: Sendable {
         let fileName = "\(UUID().uuidString).jpg"
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try main.write(to: url(for: fileName, thumbnail: false), options: .atomic)
-            try thumbnail.write(to: url(for: fileName, thumbnail: true), options: .atomic)
+            try main.write(to: path(for: fileName, thumbnail: false), options: .atomic)
+            try thumbnail.write(to: path(for: fileName, thumbnail: true), options: .atomic)
         } catch {
+            Self.logger.error("Could not write cover: \(error.localizedDescription, privacy: .public)")
             // Do not leave half a cover behind; the write failure is what gets reported.
             try? delete(fileName: fileName)
             throw CoverError.writeFailed
@@ -62,25 +65,36 @@ struct CoverStore: Sendable {
         return fileName
     }
 
-    func url(for fileName: String, thumbnail: Bool) -> URL {
-        guard thumbnail else { return directory.appendingPathComponent(fileName) }
-        let name = fileName as NSString
-        return directory.appendingPathComponent("\(name.deletingPathExtension)_thumb.\(name.pathExtension)")
+    /// Where a cover is stored; nil if the name is not one that `save` makes.
+    func url(for fileName: String, thumbnail: Bool) -> URL? {
+        Self.isValid(fileName) ? path(for: fileName, thumbnail: thumbnail) : nil
     }
 
     /// Removes the cover and its thumbnail. Files that are already gone are not an error.
     func delete(fileName: String) throws {
-        // "" or "." would resolve to the covers directory itself, ".." or "/" could leave it.
-        guard !fileName.isEmpty, fileName != ".", !fileName.contains(".."), !fileName.contains("/") else {
-            throw CoverError.invalidFileName
-        }
+        // Anything else could name the covers directory itself or a file outside it.
+        guard Self.isValid(fileName) else { throw CoverError.invalidName }
+        var failure: (any Error)?
         for thumbnail in [false, true] {
             do {
-                try FileManager.default.removeItem(at: url(for: fileName, thumbnail: thumbnail))
+                try FileManager.default.removeItem(at: path(for: fileName, thumbnail: thumbnail))
             } catch CocoaError.fileNoSuchFile {
                 continue
+            } catch {
+                failure = failure ?? error
             }
         }
+        if let failure { throw failure }
+    }
+
+    private static func isValid(_ fileName: String) -> Bool {
+        fileName.wholeMatch(of: /[A-F0-9-]{36}\.jpg/.ignoresCase()) != nil
+    }
+
+    private func path(for fileName: String, thumbnail: Bool) -> URL {
+        guard thumbnail else { return directory.appendingPathComponent(fileName) }
+        let name = fileName as NSString
+        return directory.appendingPathComponent("\(name.deletingPathExtension)_thumb.\(name.pathExtension)")
     }
 
     /// Downsamples (never upscales), applies the EXIF orientation and flattens transparency onto white.
