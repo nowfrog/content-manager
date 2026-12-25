@@ -79,7 +79,7 @@ struct ItemEditorView: View {
 
     private var navigationTitle: String {
         switch mode {
-        case .add: "Add \(section.title)"
+        case .add: "Add \(section.singularTitle)"
         case .edit: "Edit"
         }
     }
@@ -100,6 +100,9 @@ struct ItemEditorView: View {
             } label: {
                 coverPreview
                     .frame(width: 140)
+                    .overlay {
+                        if isLoadingCover { loadingIndicator }
+                    }
                     .clipShape(.rect(cornerRadius: 10))
                     .frame(maxWidth: .infinity)
             }
@@ -123,6 +126,14 @@ struct ItemEditorView: View {
         }
     }
 
+    /// Dimmed so the spinner stays visible on any cover.
+    private var loadingIndicator: some View {
+        ZStack {
+            Color.black.opacity(0.4)
+            ProgressView()
+        }
+    }
+
     @ViewBuilder
     private var coverPreview: some View {
         if let pickedImage {
@@ -135,9 +146,7 @@ struct ItemEditorView: View {
             Color(.secondarySystemGroupedBackground)
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay {
-                    if isLoadingCover {
-                        ProgressView()
-                    } else {
+                    if !isLoadingCover {
                         Label("Add Cover", systemImage: "photo.badge.plus")
                             .labelStyle(.iconOnly)
                             .font(.largeTitle)
@@ -153,7 +162,7 @@ struct ItemEditorView: View {
         }.value
         guard let image else {
             errorTitle = "Couldn't Load Image"
-            errorMessage = "The file is not an image that can be used as a cover."
+            errorMessage = CoverError.notAnImage.localizedDescription
             return
         }
         pickedImage = image
@@ -264,7 +273,9 @@ struct ItemEditorView: View {
                 dismiss()
             } catch {
                 errorTitle = "Couldn't Save"
-                errorMessage = error.localizedDescription
+                // Only the app's own errors are sure to read well; SwiftData's do not.
+                errorMessage = error is CoverError || error is ItemGone || error is InvalidDraft
+                    ? error.localizedDescription : "The item couldn't be saved. Please try again."
             }
         }
     }

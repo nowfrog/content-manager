@@ -58,7 +58,9 @@ private struct CoverPickerModifier: ViewModifier {
             do {
                 await onPick(try await read())
             } catch {
-                errorMessage = error.localizedDescription
+                // File errors come with readable text; the photo library's transfer errors do not.
+                errorMessage = error is CoverError || (error as NSError).domain == NSCocoaErrorDomain
+                    ? error.localizedDescription : "The image couldn't be loaded."
             }
         }
     }

@@ -17,7 +17,17 @@ enum CatalogSection: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    var singularTitle: String { title }
+    /// The name of one item of the section.
+    var singularTitle: String {
+        switch self {
+        case .books: "Book"
+        case .comics: "Comic"
+        case .mangas: "Manga"
+        case .movies: "Movie"
+        case .tvShows: "TV Show"
+        case .videogames: "Videogame"
+        }
+    }
 
     var systemImage: String {
         switch self {

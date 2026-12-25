@@ -64,19 +64,25 @@ struct ItemDraft: Equatable {
     /// Nil when the draft can be saved.
     var validationMessage: String? { titleMessage ?? yearMessage }
 
-    /// Writes the draft to the item and, if the item is in a context, saves it.
-    /// The old cover files are deleted only once the change is stored.
+    /// Writes the draft to an item of the catalog and saves it. The old cover files are
+    /// deleted only once the change is stored. Throws `ItemGone`, leaving no new files,
+    /// if the item was deleted in the meantime.
     @MainActor
     func apply(to item: CatalogItem, coverStore: CoverStore) async throws {
         try checkValid()
         let newCover = try await storePendingCover(in: coverStore)
+        // The item can be deleted while the cover is being encoded.
+        guard let context = item.modelContext, !item.isDeleted else {
+            if let newCover { Self.deleteCover(newCover, in: coverStore) }
+            throw ItemGone()
+        }
         let oldCover = item.coverFileName
         write(to: item)
         if newCover != nil || removeCover { item.coverFileName = newCover }
         do {
-            try item.modelContext?.save()
+            try context.save()
         } catch {
-            item.modelContext?.rollback()
+            context.rollback()
             if let newCover { Self.deleteCover(newCover, in: coverStore) }
             throw error
         }
@@ -142,7 +148,9 @@ struct ItemDraft: Equatable {
     }
 }
 
-struct ItemGone: Error {}
+struct ItemGone: LocalizedError {
+    var errorDescription: String? { "This item was deleted, so the changes weren't saved." }
+}
 
 struct InvalidDraft: LocalizedError {
     let message: String

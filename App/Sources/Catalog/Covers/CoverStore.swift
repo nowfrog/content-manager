@@ -3,10 +3,18 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-enum CoverError: Error {
+enum CoverError: LocalizedError {
     case notAnImage
     case writeFailed
     case invalidFileName
+
+    var errorDescription: String? {
+        switch self {
+        case .notAnImage: "This file isn't an image."
+        case .writeFailed: "The cover couldn't be saved."
+        case .invalidFileName: "The cover file has an invalid name."
+        }
+    }
 }
 
 /// Cover images on disk: for each cover a resized JPEG `<uuid>.jpg` and its thumbnail `<uuid>_thumb.jpg`.
