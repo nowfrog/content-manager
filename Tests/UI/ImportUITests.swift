@@ -59,8 +59,9 @@ final class ImportUITests: XCTestCase {
         close(result, in: app)
 
         app.tabBars.buttons["Library"].tap()
-        XCTAssertTrue(app.navigationBars["Books"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Content"].waitForExistence(timeout: 15))
         XCTAssertTrue(title.waitForNonExistence(timeout: 15))
+        books.tap()
         let added = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "grid.item.", "Fixture Book")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 15))

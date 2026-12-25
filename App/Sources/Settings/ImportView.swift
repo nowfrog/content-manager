@@ -86,6 +86,7 @@ private struct ImportProgressView: View {
     let job: ImportJob
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.catalogReplaced) private var catalogReplaced
     @State private var fraction = 0.0
     @State private var started = false
     @State private var outcome: Outcome?
@@ -118,6 +119,7 @@ private struct ImportProgressView: View {
         let importer = CatalogImporter(context: ModelContext(modelContext.container), coverStore: .shared)
         do {
             let summary = try await importer.run(job.archive.reader, mode: job.mode) { fraction = $0 }
+            if job.mode == .replace { catalogReplaced() }
             var lines: [String] = []
             if summary.duplicatesSkipped > 0 { lines.append("\(summary.duplicatesSkipped) duplicates skipped") }
             if summary.issues > 0 { lines.append("\(summary.issues) issues — see Settings › Issues") }
