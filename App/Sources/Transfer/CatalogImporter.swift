@@ -1,0 +1,162 @@
+import Foundation
+import SwiftData
+
+enum ImportMode {
+    /// The file's items take the place of the catalog's.
+    case replace
+    /// The file's items are added, except those the catalog already has.
+    case merge
+}
+
+struct ImportSummary: Equatable {
+    var added: Int
+    var duplicatesSkipped: Int
+    /// Items of the file that could not be imported at all.
+    var skipped: Int
+    var coversAdded: Int
+    var issues: Int
+}
+
+/// Adds an export's items to the catalog: all of them, or nothing if anything fails.
+@MainActor
+final class CatalogImporter {
+    private let context: ModelContext
+    private let coverStore: CoverStore
+    private let save: (ModelContext) throws -> Void
+
+    /// `context` should be one of its own: a failed import rolls it back. `save` is for tests.
+    init(context: ModelContext, coverStore: CoverStore,
+         save: @escaping (ModelContext) throws -> Void = { try $0.save() }) {
+        self.context = context
+        self.coverStore = coverStore
+        self.save = save
+    }
+
+    /// `progress` goes up to 1 as the covers are stored.
+    func run(_ reader: ArchiveReader, mode: ImportMode,
+             progress: @escaping @MainActor (Double) -> Void) async throws -> ImportSummary {
+        let archive = try reader.catalog()
+        let plan = ImportPlan.make(from: archive)
+        let items = mode == .merge ? try withoutDuplicates(plan.items) : plan.items
+        var issues = plan.issues
+        /// The file names of the covers stored so far, by item.
+        var covers: [UUID: String] = [:]
+        var oldCovers: [String] = []
+        do {
+            // One cover at a time: a whole catalog of them would not fit in memory.
+            let withCover = items.compactMap { item in item.coverPath.map { (item: item, path: $0) } }
+            for (index, (item, path)) in withCover.enumerated() {
+                let data = try reader.coverData(at: path)
+                do {
+                    covers[item.id] = try await encode(data)
+                } catch CoverError.notAnImage {
+                    issues.append(ArchivedIssue(kind: "import", title: item.title,
+                                                detail: "Couldn't use the cover of '\(item.title)'."))
+                }
+                progress(Double(index + 1) / Double(withCover.count))
+            }
+            if withCover.isEmpty { progress(1) }
+
+            // Items with an id of the file are rewritten rather than deleted and inserted again:
+            // the id is unique.
+            var replaced: [UUID: CatalogItem] = [:]
+            if mode == .replace {
+                for item in try context.fetch(FetchDescriptor<CatalogItem>()) {
+                    replaced[item.id] = item
+                    if let cover = item.coverFileName { oldCovers.append(cover) }
+                }
+            }
+            for planned in items {
+                let item: CatalogItem
+                if let existing = replaced.removeValue(forKey: planned.id) {
+                    item = existing
+                } else {
+                    item = CatalogItem(section: planned.section, title: planned.title)
+                    item.id = planned.id
+                    context.insert(item)
+                }
+                write(planned, to: item)
+                item.coverFileName = covers[planned.id]
+            }
+            replaced.values.forEach { context.delete($0) }
+            for issue in issues {
+                context.insert(CatalogIssue(kind: issue.kind, title: issue.title, detail: issue.detail))
+            }
+            try save(context)
+        } catch {
+            context.rollback()
+            covers.values.forEach { ItemDraft.deleteCover($0, in: coverStore) }
+            throw error
+        }
+        oldCovers.forEach { ItemDraft.deleteCover($0, in: coverStore) }
+
+        return ImportSummary(added: items.count,
+                             duplicatesSkipped: plan.items.count - items.count,
+                             skipped: archive.items.count - plan.items.count,
+                             coversAdded: covers.count,
+                             issues: issues.count)
+    }
+
+    /// Resizing and encoding are slow: they run off the main actor.
+    private func encode(_ data: Data) async throws -> String {
+        let coverStore = coverStore
+        return try await Task.detached(priority: .userInitiated) {
+            try coverStore.save(imageData: data)
+        }.value
+    }
+
+    /// What two items share when they are the same work, whatever their ids.
+    private struct Work: Hashable {
+        let section: CatalogSection
+        let title: String
+        let year: String
+        let platform: String
+
+        init(section: CatalogSection, title: String, year: ItemYear, platform: String) {
+            self.section = section
+            self.title = Self.folded(title)
+            self.year = year.displayText
+            self.platform = section == .videogames ? Self.folded(platform) : ""
+        }
+
+        private static func folded(_ text: String) -> String {
+            ItemDraft.normalized(text).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+    }
+
+    private func withoutDuplicates(_ items: [ImportPlan.PlannedItem]) throws -> [ImportPlan.PlannedItem] {
+        let existing = try context.fetch(FetchDescriptor<CatalogItem>())
+        let ids = Set(existing.map(\.id))
+        let works = Set(existing.map {
+            Work(section: $0.section, title: $0.title, year: $0.year, platform: $0.platform)
+        })
+        return items.filter {
+            !ids.contains($0.id) && !works.contains(
+                Work(section: $0.section, title: $0.title, year: $0.year, platform: $0.platform))
+        }
+    }
+
+    private func write(_ planned: ImportPlan.PlannedItem, to item: CatalogItem) {
+        item.section = planned.section
+        item.title = planned.title
+        item.year = planned.year
+        item.status = planned.status
+        item.notes = planned.notes
+        item.dateAdded = planned.dateAdded
+        item.authors = planned.authors
+        item.series = planned.series
+        item.volume = planned.volume
+        item.language = planned.language
+        item.directors = planned.directors
+        item.actors = planned.actors
+        item.platform = planned.platform
+        item.region = planned.region
+        item.tmdbID = planned.tmdbID
+        item.imdbID = planned.imdbID
+        item.tvmazeID = planned.tvmazeID
+        item.igdbID = planned.igdbID
+        item.isbn = planned.isbn
+        item.tvNextEpisode = planned.tvNextEpisode
+        item.tvAllAiredWatched = planned.tvAllAiredWatched
+    }
+}

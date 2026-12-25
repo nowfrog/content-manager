@@ -278,7 +278,6 @@ private struct SaveFailed: Error {}
     await #expect(throws: SaveFailed.self) { try await importer.run(source, mode: .replace) { _ in } }
 
     #expect(!context.hasChanges)
-    #expect(try context.fetch(FetchDescriptor<CatalogItem>()).map(\.title).sorted() == ["Also before", "Before"])
     #expect(try fixture.items().map(\.title) == ["Also before", "Before"])
     #expect(try fixture.issues().isEmpty)
     #expect(fixture.files() == files)

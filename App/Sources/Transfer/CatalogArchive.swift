@@ -1,9 +1,11 @@
 import Foundation
+import OSLog
 
 /// The contents of `catalog.json`, the catalog's import and export format.
 struct CatalogArchive: Codable, Equatable, Sendable {
     static let formatName = "content-manager-catalog"
     static let currentVersion = 1
+    private static let logger = Logger(subsystem: "com.nowfrog.contentmanager", category: "transfer")
 
     var format: String
     var version: Int
@@ -34,6 +36,8 @@ struct CatalogArchive: Codable, Equatable, Sendable {
         } catch let error as ArchiveError {
             throw error
         } catch {
+            // The message shown says nothing of what is wrong with the file.
+            logger.error("Could not read catalog.json: \(String(describing: error), privacy: .public)")
             throw ArchiveError.unreadable
         }
     }
