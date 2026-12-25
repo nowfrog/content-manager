@@ -17,3 +17,8 @@ import UIKit
         #expect(UIImage(systemName: s.tileBadgeSymbol) != nil, "missing badge symbol \(s.tileBadgeSymbol)")
     }
 }
+
+@Test func singularTitlesNameOneItem() {
+    #expect(CatalogSection.allCases.map(\.singularTitle)
+            == ["Book", "Comic", "Manga", "Movie", "TV Show", "Videogame"])
+}

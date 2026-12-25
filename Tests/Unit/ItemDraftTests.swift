@@ -29,6 +29,17 @@ private func hasNoFiles(_ name: String, in store: CoverStore) -> Bool {
     [false, true].allSatisfy { !FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: $0).path) }
 }
 
+/// `apply` only writes to an item that is still in a context.
+@MainActor private func inserted(_ item: CatalogItem, in container: ModelContainer) throws -> CatalogItem {
+    container.mainContext.insert(item)
+    try container.mainContext.save()
+    return item
+}
+
+private func fileCount(in directory: URL) -> Int {
+    (try? FileManager.default.contentsOfDirectory(atPath: directory.path).count) ?? 0
+}
+
 @MainActor
 struct ItemDraftTests {
     @Test func draftValidation() {
@@ -80,6 +91,8 @@ struct ItemDraftTests {
         item.directors = ["D"]
         item.actors = ["X", "Y"]
         item.coverFileName = "existing.jpg"
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        _ = try inserted(item, in: container)
 
         let draft = ItemDraft(item: item)
         try await draft.apply(to: item, coverStore: store)
@@ -120,6 +133,8 @@ struct ItemDraftTests {
         draft.title = "Dune"
         draft.pendingCoverData = makePNG()
         let item = try await draft.makeItem(section: .books, coverStore: store)
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        _ = try inserted(item, in: container)
         let old = try #require(item.coverFileName)
         #expect(hasFiles(old, in: store))
 
@@ -140,6 +155,8 @@ struct ItemDraftTests {
         draft.title = "Dune"
         draft.pendingCoverData = makePNG()
         let item = try await draft.makeItem(section: .books, coverStore: store)
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        _ = try inserted(item, in: container)
         let old = try #require(item.coverFileName)
 
         var edit = ItemDraft(item: item)
@@ -150,10 +167,37 @@ struct ItemDraftTests {
         #expect(hasNoFiles(old, in: store))
     }
 
-    @Test func unreadableCoverLeavesItemUntouched() async {
+    @Test(arguments: [false, true])
+    func applyToDeletedItemThrowsAndLeavesNoFiles(deletionSaved: Bool) async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let item = CatalogItem(section: .books, title: "Dune")
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = try inserted(CatalogItem(section: .books, title: "Dune"), in: container)
+        var draft = ItemDraft(item: item)
+        draft.pendingCoverData = makePNG()
+        container.mainContext.delete(item)
+        if deletionSaved { try container.mainContext.save() }
+
+        await #expect(throws: ItemGone.self) {
+            try await draft.apply(to: item, coverStore: store)
+        }
+        #expect(fileCount(in: dir) == 0)
+    }
+
+    @Test func alertMessagesAreReadable() {
+        let errors: [any Error] = [CoverError.notAnImage, CoverError.writeFailed, CoverError.invalidFileName,
+                                   ItemGone(), InvalidDraft(message: "Title is required")]
+        for error in errors {
+            let text = error.localizedDescription
+            #expect(!text.contains("CoverError") && !text.contains("ContentManager"), "\(text)")
+        }
+    }
+
+    @Test func unreadableCoverLeavesItemUntouched() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = try inserted(CatalogItem(section: .books, title: "Dune"), in: container)
         var draft = ItemDraft(item: item)
         draft.title = "Changed"
         draft.pendingCoverData = Data("hello".utf8)

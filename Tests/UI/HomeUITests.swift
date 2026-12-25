@@ -114,7 +114,7 @@ final class HomeUITests: XCTestCase {
         XCTAssertEqual(ys, ys.sorted())
         snapshot(app, named: "01c-Add")
         app.buttons["add.section.movies"].tap()
-        XCTAssertTrue(app.staticTexts["Add Movies"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Add Movie"].waitForExistence(timeout: 15))
     }
 
     @MainActor

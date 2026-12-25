@@ -142,6 +142,8 @@ struct ItemDraft: Equatable {
     }
 }
 
+struct ItemGone: Error {}
+
 struct InvalidDraft: LocalizedError {
     let message: String
     var errorDescription: String? { message }

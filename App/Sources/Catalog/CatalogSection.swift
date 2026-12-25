@@ -17,6 +17,8 @@ enum CatalogSection: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    var singularTitle: String { title }
+
     var systemImage: String {
         switch self {
         case .books: "book"

@@ -58,7 +58,7 @@ final class EditorUITests: XCTestCase {
     @MainActor
     private func addBook(_ title: String, in app: XCUIApplication) {
         openSection("books", title: "Books", in: app)
-        openEditor("Books", in: app)
+        openEditor("Book", in: app)
         type(title, into: "editor.title", in: app)
         let save = app.buttons["editor.save"]
         XCTAssertTrue(save.isEnabled)
@@ -70,7 +70,7 @@ final class EditorUITests: XCTestCase {
     func testAddBookManuallyAppearsInGrid() {
         let app = launch(["-uiTestingInMemoryStore"])
         openSection("books", title: "Books", in: app)
-        openEditor("Books", in: app)
+        openEditor("Book", in: app)
         XCTAssertTrue(app.buttons["editor.cancel"].exists)
         let save = app.buttons["editor.save"]
         XCTAssertFalse(save.isEnabled)
@@ -98,7 +98,7 @@ final class EditorUITests: XCTestCase {
     func testSaveDisabledForBadYear() {
         let app = launch(["-uiTestingInMemoryStore", "-seedSampleCatalog"])
         openSection("videogames", title: "Videogames", in: app)
-        openEditor("Videogames", in: app)
+        openEditor("Videogame", in: app)
         type("Orbital Gardens", into: "editor.title", in: app)
         let save = app.buttons["editor.save"]
         XCTAssertTrue(save.isEnabled)
@@ -137,7 +137,7 @@ final class EditorUITests: XCTestCase {
         let row = app.buttons["add.section.tvShows"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
-        XCTAssertTrue(app.navigationBars["Add TV Shows"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Add TV Show"].waitForExistence(timeout: 15))
         let cancel = app.buttons["editor.cancel"]
         XCTAssertTrue(cancel.exists)
         XCTAssertTrue(app.buttons["editor.save"].exists)
