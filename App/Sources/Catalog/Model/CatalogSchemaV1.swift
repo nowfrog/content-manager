@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 
+/// The catalog as version 0.2.0 stored it. Frozen: it is the source of the migration to V2.
 enum CatalogSchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
     static var models: [any PersistentModel.Type] { [CatalogItem.self] }
@@ -67,11 +68,4 @@ enum CatalogSchemaV1: VersionedSchema {
             set { regionRaw = newValue?.rawValue }
         }
     }
-}
-
-typealias CatalogItem = CatalogSchemaV1.CatalogItem
-
-enum CatalogMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [CatalogSchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
 }

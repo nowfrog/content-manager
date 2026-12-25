@@ -34,6 +34,9 @@ struct ContentManagerApp: App {
         _keys = State(initialValue: APIKeyStore(store: store))
 
         let result = Result { try CatalogStore.makeContainer(inMemory: inMemory) }
+        if case .success(let c) = result {
+            CatalogStore.deleteUnusedCovers(context: c.mainContext, coverStore: .shared)
+        }
         #if DEBUG
         if seed, case .success(let c) = result {
             CatalogStore.seedSample(into: c.mainContext)
@@ -50,6 +53,15 @@ struct ContentManagerApp: App {
                         assertionFailure("Could not seed the sample covers: \(error)")
                     }
                 }
+            }
+        }
+        // Made-up issues for UI tests, likewise only into the in-memory catalog.
+        if inMemory, ProcessInfo.processInfo.arguments.contains("-uiTestingSeedIssues"), case .success(let c) = result {
+            CatalogStore.seedIssues(into: c.mainContext)
+            do {
+                try c.mainContext.save()
+            } catch {
+                assertionFailure("Could not save the sample issues: \(error)")
             }
         }
         #endif

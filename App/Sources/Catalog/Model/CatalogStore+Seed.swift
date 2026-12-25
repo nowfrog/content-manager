@@ -117,6 +117,17 @@ extension CatalogStore {
         try context.save()
     }
 
+    /// Two made-up issues, inserted oldest first. Only for UI tests.
+    @MainActor
+    static func seedIssues(into context: ModelContext) {
+        for (index, age) in ["older", "newer"].enumerated() {
+            let issue = CatalogIssue(kind: "import", title: "Fixture \(age.capitalized) Issue",
+                                     detail: "Fixture detail of the \(age) issue")
+            issue.createdAt = Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 3600)
+            context.insert(issue)
+        }
+    }
+
     nonisolated private static func solidImage(size: CGSize, color: UIColor) -> Data {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

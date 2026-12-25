@@ -9,3 +9,8 @@ import Testing
 @Test func developmentRegionIsEnglish() {
     #expect(Bundle.main.infoDictionary?["CFBundleDevelopmentRegion"] as? String == "en")
 }
+
+@Test func exportsCanBeCopiedIntoTheAppInFiles() {
+    #expect(Bundle.main.infoDictionary?["UIFileSharingEnabled"] as? Bool == true)
+    #expect(Bundle.main.infoDictionary?["LSSupportsOpeningDocumentsInPlace"] as? Bool == true)
+}

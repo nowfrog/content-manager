@@ -45,6 +45,13 @@ struct SettingsView: View {
             } footer: {
                 Text("Keys are stored in this iPhone's Keychain and never leave the app.")
             }
+            Section("Catalog") {
+                ImportView()
+                ExportView()
+            }
+            Section {
+                IssuesRow()
+            }
             Section("About") {
                 HStack {
                     Text("Version")

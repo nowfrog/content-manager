@@ -24,6 +24,10 @@ private func makeStore() -> (CoverStore, URL) {
     }
 }
 
+private func file(_ name: String, _ thumbnail: Bool, in store: CoverStore) throws -> URL {
+    try #require(store.url(for: name, thumbnail: thumbnail))
+}
+
 private func inspect(_ url: URL) throws -> (type: String, width: Int, height: Int) {
     let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
     let type = try #require(CGImageSourceGetType(source)) as String
@@ -38,14 +42,14 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
 
     #expect(name.hasSuffix(".jpg"))
     #expect(UUID(uuidString: String(name.dropLast(4))) != nil)
-    let main = try inspect(store.url(for: name, thumbnail: false))
-    let thumb = try inspect(store.url(for: name, thumbnail: true))
+    let main = try inspect(file(name, false, in: store))
+    let thumb = try inspect(file(name, true, in: store))
     #expect(main.type == UTType.jpeg.identifier)
     #expect(thumb.type == UTType.jpeg.identifier)
     #expect(max(main.width, main.height) == 1000)
     #expect(max(thumb.width, thumb.height) == 360)
     #expect(main.width > main.height)
-    #expect(store.url(for: name, thumbnail: true).lastPathComponent == name.dropLast(4) + "_thumb.jpg")
+    #expect(try file(name, true, in: store).lastPathComponent == name.dropLast(4) + "_thumb.jpg")
 }
 
 @MainActor @Test func keepsSmallImageSize() throws {
@@ -53,7 +57,7 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     defer { try? FileManager.default.removeItem(at: dir) }
     let name = try store.save(imageData: makePNG(width: 300, height: 450))
 
-    let main = try inspect(store.url(for: name, thumbnail: false))
+    let main = try inspect(file(name, false, in: store))
     #expect(main.width == 300 && main.height == 450)
 }
 
@@ -62,7 +66,7 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     defer { try? FileManager.default.removeItem(at: dir) }
     let name = try store.save(imageData: makePNG(width: 200, height: 300, transparent: true))
 
-    let image = try #require(UIImage(contentsOfFile: store.url(for: name, thumbnail: false).path))
+    let image = try #require(UIImage(contentsOfFile: file(name, false, in: store).path))
     let cgImage = try #require(image.cgImage)
     // The clear corner must have become white.
     var pixel = [UInt8](repeating: 0, count: 4)
@@ -98,8 +102,8 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     let name = try store.save(imageData: makePNG(width: 300, height: 450))
     try store.delete(fileName: name)
 
-    #expect(!FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: false).path))
-    #expect(!FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: true).path))
+    #expect(try !FileManager.default.fileExists(atPath: file(name, false, in: store).path))
+    #expect(try !FileManager.default.fileExists(atPath: file(name, true, in: store).path))
 }
 
 @MainActor @Test func deleteRejectsEmptyName() throws {
@@ -108,12 +112,12 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     let name = try store.save(imageData: makePNG(width: 30, height: 45))
 
     for invalid in ["", ".", "..", "../\(dir.lastPathComponent)", "sub/\(name)"] {
-        #expect(throws: CoverError.invalidFileName) {
+        #expect(throws: CoverError.invalidName) {
             try store.delete(fileName: invalid)
         }
     }
-    #expect(FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: false).path))
-    #expect(FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: true).path))
+    #expect(try FileManager.default.fileExists(atPath: file(name, false, in: store).path))
+    #expect(try FileManager.default.fileExists(atPath: file(name, true, in: store).path))
 }
 
 @Test func deleteMissingFileDoesNotThrow() throws {
@@ -126,7 +130,69 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     defer { try? FileManager.default.removeItem(at: dir) }
     let name = try store.save(imageData: makePNG(width: 300, height: 450))
 
-    let image = CoverLoader.load(store.url(for: name, thumbnail: true), maxPixelSize: 360)
+    let image = try CoverLoader.load(file(name, true, in: store), maxPixelSize: 360)
     #expect(image?.cgImage?.height == 360)
     #expect(CoverLoader.load(dir.appendingPathComponent("missing.jpg"), maxPixelSize: 360) == nil)
+}
+
+@Test func acceptsOnlyGeneratedNames() {
+    let (store, _) = makeStore()
+    let uuid = UUID().uuidString
+    for valid in ["\(uuid).jpg", "\(uuid.lowercased()).JPG"] {
+        #expect(store.url(for: valid, thumbnail: false) != nil, "\(valid)")
+        #expect(store.url(for: valid, thumbnail: true) != nil, "\(valid)")
+    }
+    for invalid in ["../x.jpg", "x.jpg", "", "\(uuid).png", "\(uuid)_thumb.jpg", "../\(uuid).jpg",
+                    "\(uuid).jpg\n", "\(uuid).jpg/..", String(repeating: "Z", count: 36) + ".jpg"] {
+        #expect(store.url(for: invalid, thumbnail: false) == nil, "\(invalid)")
+        #expect(store.url(for: invalid, thumbnail: true) == nil, "\(invalid)")
+        #expect(throws: CoverError.invalidName) {
+            try store.delete(fileName: invalid)
+        }
+    }
+}
+
+@MainActor @Test func deleteRemovesALoneThumbnail() throws {
+    let (store, dir) = makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let name = try store.save(imageData: makePNG(width: 30, height: 45))
+    try FileManager.default.removeItem(at: file(name, false, in: store))
+    let thumbnail = try file(name, true, in: store)
+
+    try store.delete(fileName: name)
+
+    #expect(!FileManager.default.fileExists(atPath: thumbnail.path))
+}
+
+@MainActor @Test func deleteTriesBothFilesBeforeThrowing() throws {
+    let (store, dir) = makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let name = try store.save(imageData: makePNG(width: 30, height: 45))
+    let main = try file(name, false, in: store)
+    let thumbnail = try file(name, true, in: store)
+    // An immutable file cannot be removed.
+    try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: main.path)
+    defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: main.path) }
+
+    #expect(throws: (any Error).self) {
+        try store.delete(fileName: name)
+    }
+
+    #expect(FileManager.default.fileExists(atPath: main.path))
+    #expect(!FileManager.default.fileExists(atPath: thumbnail.path))
+}
+
+@MainActor @Test func deletesOnlyTheCoversNoItemUses() throws {
+    let (store, dir) = makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // Nothing to do before the first cover.
+    try store.deleteAll(except: [])
+    let used = try store.save(imageData: makePNG(width: 40, height: 60))
+    _ = try store.save(imageData: makePNG(width: 40, height: 60))
+    try Data("x".utf8).write(to: dir.appendingPathComponent("notes.txt"))
+
+    try store.deleteAll(except: [used])
+
+    let left = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+    #expect(left == [used, "\(used.dropLast(4))_thumb.jpg", "notes.txt"].sorted())
 }

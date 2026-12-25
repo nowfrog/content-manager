@@ -156,11 +156,11 @@ struct ItemDraft: Equatable {
     }
 
     /// Trimmed, with each run of whitespace turned into one space.
-    private static func normalized(_ text: String) -> String {
+    static func normalized(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func normalized(_ names: [String]) -> [String] {
+    static func normalized(_ names: [String]) -> [String] {
         names.map { normalized($0) }.filter { !$0.isEmpty }
     }
 }

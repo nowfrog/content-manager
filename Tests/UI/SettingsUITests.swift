@@ -51,7 +51,7 @@ final class SettingsUITests: XCTestCase {
             expectStatus(id, "Not set", in: app)
         }
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Comic Vine")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["settings.version"].label.hasPrefix("0.2.0"))
+        XCTAssertTrue(app.staticTexts["settings.version"].label.hasPrefix("0.3.0"))
         snapshot(app, named: "03-Settings")
     }
 

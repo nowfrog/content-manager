@@ -6,14 +6,20 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.2.0"
+    MARKETING_VERSION: "0.3.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: 0.9.19
 targets:
   ContentManager:
     type: application
     platform: iOS
     sources:
       - App
+    dependencies:
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager
@@ -24,6 +30,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Content Manager
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        # Holds what has no INFOPLIST_KEY_ setting: UIFileSharingEnabled.
+        INFOPLIST_FILE: Config/Info.plist
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         DEVELOPMENT_LANGUAGE: en
         TARGETED_DEVICE_FAMILY: "1"
@@ -34,6 +43,7 @@ targets:
       - Tests/Unit
     dependencies:
       - target: ContentManager
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager.tests
