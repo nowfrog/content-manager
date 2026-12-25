@@ -11,6 +11,7 @@ struct SectionView: View {
     @State private var query = ""
     @State private var filter = CatalogFilter()
     @State private var showsFilters = false
+    @State private var showsEditor = false
 
     private let columns = Array(repeating: GridItem(.flexible()), count: 3)
 
@@ -53,6 +54,9 @@ struct SectionView: View {
             .sheet(isPresented: $showsFilters) {
                 FiltersView(section: section, items: byDateAdded(searchedItems), filter: $filter)
             }
+            .sheet(isPresented: $showsEditor) {
+                ItemEditorView(mode: .add(section))
+            }
     }
 
     @ViewBuilder
@@ -76,13 +80,11 @@ struct SectionView: View {
 
     /// The picked values as capsules; tapping one removes it.
     private var activeFilters: some View {
-        let ordered = byDateAdded(items)
-        return ScrollView(.horizontal) {
+        ScrollView(.horizontal) {
             HStack {
                 ForEach(FilterDimension.all(for: section), id: \.self) { dimension in
-                    if let key = filter.selections[dimension]?.key {
-                        let value = CatalogFilter.values(for: dimension, in: ordered).first { $0.key == key }
-                        let text = "\(dimension.title): \(value?.display ?? key)"
+                    if let selection = filter.selections[dimension] {
+                        let text = "\(dimension.title): \(selection.display)"
                         Button {
                             filter.selections[dimension] = nil
                         } label: {
@@ -149,7 +151,7 @@ struct SectionView: View {
             .accessibilityIdentifier("section.filter")
 
             Button("Add to \(section.title)", systemImage: "plus") {
-                // Adding arrives with the add form.
+                showsEditor = true
             }
             .accessibilityIdentifier("section.add")
         }

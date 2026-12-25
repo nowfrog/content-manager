@@ -18,4 +18,16 @@ enum CatalogStore {
         }
         return try ModelContainer(for: schema, migrationPlan: CatalogMigrationPlan.self, configurations: [config])
     }
+
+    #if DEBUG
+    /// Deletes the persistent catalog and its covers. Only for UI tests, before the store is opened.
+    static func deletePersistentStore() {
+        let store = ModelConfiguration(storeName, schema: Schema(versionedSchema: CatalogSchemaV1.self),
+                                       isStoredInMemoryOnly: false, cloudKitDatabase: .none).url
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: store.path + suffix))
+        }
+        try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appendingPathComponent("Covers"))
+    }
+    #endif
 }

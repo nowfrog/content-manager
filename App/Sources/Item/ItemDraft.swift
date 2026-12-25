@@ -1,22 +1,148 @@
 import Foundation
+import OSLog
+import SwiftData
 
-/// Stub: the editor's form values.
+/// The values of the add/edit form, kept apart from the model until Save.
 struct ItemDraft: Equatable {
-    var title = "", yearText = "", notes = "", series = "", volume = "", language = "", platform = ""
-    var authors: [String] = [], directors: [String] = [], actors: [String] = []
-    var status: ItemStatus
+    var title = ""
+    var yearText = ""
+    var notes = ""
+    var series = ""
+    var volume = ""
+    var language = ""
+    var platform = ""
+    var authors: [String] = []
+    var directors: [String] = []
+    var actors: [String] = []
     var region: GameRegion?
+    /// A newly picked image, stored when the draft is saved.
     var pendingCoverData: Data?
     var removeCover = false
 
-    init(section: CatalogSection) { status = section.statuses[0] }
-    init(item: CatalogItem) { status = item.status }
+    private let section: CatalogSection
+    /// Nil until the user picks a status.
+    private var chosenStatus: ItemStatus?
 
-    var validationMessage: String? { nil }
-
-    @MainActor func apply(to item: CatalogItem, coverStore: CoverStore) async throws {}
-
-    @MainActor func makeItem(section: CatalogSection, coverStore: CoverStore) async throws -> CatalogItem {
-        CatalogItem(section: section, title: "")
+    /// Until one is picked, the status is the section's default for the year typed so far.
+    var status: ItemStatus {
+        get {
+            chosenStatus ?? section.defaultStatus(
+                for: ItemYear.parse(yearText) ?? ItemYear.none,
+                currentYear: Calendar(identifier: .gregorian).component(.year, from: .now))
+        }
+        set { chosenStatus = newValue }
     }
+
+    init(section: CatalogSection) {
+        self.section = section
+    }
+
+    init(item: CatalogItem) {
+        section = item.section
+        chosenStatus = item.status
+        title = item.title
+        yearText = item.year.displayText
+        notes = item.notes
+        series = item.series
+        volume = item.volume
+        language = item.language
+        platform = item.platform
+        authors = item.authors
+        directors = item.directors
+        actors = item.actors
+        region = item.region
+    }
+
+    var titleMessage: String? {
+        Self.normalized(title).isEmpty ? "Title is required" : nil
+    }
+
+    var yearMessage: String? {
+        ItemYear.parse(yearText) == nil ? "Enter a 4-digit year or TBA" : nil
+    }
+
+    /// Nil when the draft can be saved.
+    var validationMessage: String? { titleMessage ?? yearMessage }
+
+    /// Writes the draft to the item and, if the item is in a context, saves it.
+    /// The old cover files are deleted only once the change is stored.
+    @MainActor
+    func apply(to item: CatalogItem, coverStore: CoverStore) async throws {
+        try checkValid()
+        let newCover = try await storePendingCover(in: coverStore)
+        let oldCover = item.coverFileName
+        write(to: item)
+        if newCover != nil || removeCover { item.coverFileName = newCover }
+        do {
+            try item.modelContext?.save()
+        } catch {
+            item.modelContext?.rollback()
+            if let newCover { Self.deleteCover(newCover, in: coverStore) }
+            throw error
+        }
+        if let oldCover, oldCover != item.coverFileName { Self.deleteCover(oldCover, in: coverStore) }
+    }
+
+    /// A new item with the draft's values, not yet inserted in a context.
+    @MainActor
+    func makeItem(section: CatalogSection, coverStore: CoverStore) async throws -> CatalogItem {
+        try checkValid()
+        let cover = try await storePendingCover(in: coverStore)
+        let item = CatalogItem(section: section, title: "")
+        write(to: item)
+        item.coverFileName = cover
+        return item
+    }
+
+    /// Deletes a cover that no item uses any more. A failure only leaves a stray file, so it is logged.
+    static func deleteCover(_ fileName: String, in coverStore: CoverStore) {
+        do {
+            try coverStore.delete(fileName: fileName)
+        } catch {
+            Logger(subsystem: "com.nowfrog.contentmanager", category: "covers")
+                .error("Could not delete cover: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func checkValid() throws {
+        if let validationMessage { throw InvalidDraft(message: validationMessage) }
+    }
+
+    /// Resizing and encoding are slow: they run off the main actor.
+    private func storePendingCover(in coverStore: CoverStore) async throws -> String? {
+        guard let data = pendingCoverData else { return nil }
+        return try await Task.detached(priority: .userInitiated) {
+            try coverStore.save(imageData: data)
+        }.value
+    }
+
+    @MainActor
+    private func write(to item: CatalogItem) {
+        item.title = Self.normalized(title)
+        item.year = ItemYear.parse(yearText) ?? ItemYear.none
+        item.status = status
+        item.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.series = Self.normalized(series)
+        item.volume = Self.normalized(volume)
+        item.language = Self.normalized(language)
+        item.platform = Self.normalized(platform)
+        item.authors = Self.normalized(authors)
+        item.directors = Self.normalized(directors)
+        item.actors = Self.normalized(actors)
+        item.region = region
+    }
+
+    /// Trimmed, with each run of whitespace turned into one space.
+    private static func normalized(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    private static func normalized(_ names: [String]) -> [String] {
+        names.map { normalized($0) }.filter { !$0.isEmpty }
+    }
+}
+
+struct InvalidDraft: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }

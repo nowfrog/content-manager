@@ -89,6 +89,21 @@ enum CoverLoader {
     private static let logger = Logger(subsystem: "com.nowfrog.contentmanager", category: "covers")
 
     static func load(_ url: URL, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = thumbnail(of: source, maxPixelSize: maxPixelSize)
+        else {
+            logger.error("Cover file missing or unreadable: \(url.lastPathComponent, privacy: .public)")
+            return nil
+        }
+        return image
+    }
+
+    /// Decodes image data that is not stored yet; nil if it is not an image.
+    static func preview(_ data: Data, maxPixelSize: Int) -> UIImage? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { thumbnail(of: $0, maxPixelSize: maxPixelSize) }
+    }
+
+    private static func thumbnail(of source: CGImageSource, maxPixelSize: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
@@ -96,13 +111,7 @@ enum CoverLoader {
             // Decode here, not on the main thread at first draw.
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else {
-            logger.error("Cover file missing or unreadable: \(url.lastPathComponent, privacy: .public)")
-            return nil
-        }
-        return UIImage(cgImage: image)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
 }
 

@@ -113,7 +113,7 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Enter a 4-digit year or TBA"].waitForNonExistence(timeout: 15))
         XCTAssertTrue(save.isEnabled)
         // The untouched status follows the year.
-        let status = app.buttons["editor.status"]
+        let status = app.descendants(matching: .any)["editor.status"].firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 15))
         XCTAssertTrue("\(status.label) \(status.value ?? "")".contains("Upcoming")
                       || app.staticTexts["Upcoming"].exists, "status is not Upcoming: \(status.debugDescription)")

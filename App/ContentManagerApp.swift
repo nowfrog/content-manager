@@ -24,6 +24,7 @@ struct ContentManagerApp: App {
             }
         }
         seed = args.contains("-seedSampleCatalog")
+        if args.contains("-uiTestingResetStore") { CatalogStore.deletePersistentStore() }
         #endif
         // Comic Vine was removed in 0.2.0: drop its leftover key. Runs on every launch; harmless.
         try? store.delete(account: "comicVineAPIKey")

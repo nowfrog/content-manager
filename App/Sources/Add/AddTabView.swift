@@ -30,14 +30,7 @@ struct AddTabView: View {
         .navigationTitle("Add")
         .navigationBarTitleDisplayMode(.large)
         .sheet(item: $adding) { section in
-            // Placeholder until the item editor exists.
-            NavigationStack {
-                Text("Add \(section.title)")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .navigationTitle(section.title)
-                    .navigationBarTitleDisplayMode(.inline)
-            }
+            ItemEditorView(mode: .add(section))
         }
     }
 }

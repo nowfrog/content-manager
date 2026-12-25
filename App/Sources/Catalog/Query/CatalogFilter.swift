@@ -48,7 +48,7 @@ struct CatalogFilter: Equatable {
     var selections: [FilterDimension: Selection] = [:]
 
     mutating func select(_ value: FilterValue, for dimension: FilterDimension) {
-        selections[dimension] = Selection(key: value.key, display: value.key)
+        selections[dimension] = Selection(key: value.key, display: value.display)
     }
 
     /// Matching items, in the order given.
