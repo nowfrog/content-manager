@@ -5,37 +5,32 @@ import SwiftUI
 /// The Settings row that exports the catalog and offers the file to share.
 struct ExportView: View {
     @State private var exporting = false
-    @State private var failed = false
 
     var body: some View {
         Button("Export", systemImage: "square.and.arrow.up") { exporting = true }
             .accessibilityIdentifier("settings.export")
-            .sheet(isPresented: $exporting) {
-                ExportSheet {
-                    exporting = false
-                    failed = true
-                }
-            }
-            .alert("Couldn't export the catalog.", isPresented: $failed) {
-                Button("OK") {}
-            }
+            .sheet(isPresented: $exporting) { ExportSheet() }
     }
 }
 
 /// Makes the file while showing the progress, then offers to share it.
 private struct ExportSheet: View {
-    let fail: () -> Void
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var file: URL?
     @State private var missingCovers = 0
     @State private var started = false
+    @State private var failed = false
+    @State private var longJob = LongJob()
+
+    private var isRunning: Bool { file == nil && !failed }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
                 if let file {
-                    Text(file.lastPathComponent)
+                    // Not the file's name: it has the day in it, and the app shows years only.
+                    Text("Export ready")
                         .font(.headline)
                     Text("Also saved in Files, in the Exports folder of Content Manager.")
                         .foregroundStyle(.secondary)
@@ -49,6 +44,10 @@ private struct ExportSheet: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("export.share")
+                } else if failed {
+                    // Here rather than in an alert, which is lost if it comes as the sheet closes.
+                    Text("Couldn't export the catalog.")
+                        .font(.headline)
                 } else {
                     ProgressView("Exporting…")
                 }
@@ -60,18 +59,21 @@ private struct ExportSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
-                        .disabled(file == nil)
+                        .disabled(isRunning)
                 }
             }
         }
         .presentationDetents([.medium])
-        .interactiveDismissDisabled(file == nil)
+        .interactiveDismissDisabled(isRunning)
         .task { await run() }
+        .onDisappear { longJob.end() }
     }
 
     private func run() async {
         guard !started else { return }
         started = true
+        longJob.begin()
+        defer { longJob.end() }
         var missing = 0
         do {
             #if DEBUG
@@ -89,7 +91,7 @@ private struct ExportSheet: View {
         } catch {
             Logger(subsystem: "com.nowfrog.contentmanager", category: "transfer")
                 .error("Could not export the catalog: \(String(describing: error), privacy: .public)")
-            fail()
+            failed = true
         }
     }
 }
