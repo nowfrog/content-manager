@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship v0.2.0: Stefano can add, edit, filter, sort, search and delete items by hand in all 6 sections, with covers from Photos or Files, on a Home and Settings that follow Apple's iOS 26/27 design rules.
+**Goal:** Ship v0.2.0: the user can add, edit, filter, sort, search and delete items by hand in all 6 sections, with covers from Photos or Files, on a Home and Settings that follow Apple's iOS 26/27 design rules.
 
 **Architecture:** SwiftData store (one `@Model CatalogItem` for all sections, inside a `VersionedSchema` so later phases can migrate). Covers are JPEG files on disk (full ≤1000 px + thumbnail) referenced by file name, loaded off the main thread through a small cache. Pure logic (year parsing, statuses, filters, sorting) lives in plain Swift types with unit tests; views stay thin. As in phase 1, all building and testing happens on GitHub Actions: each task's "run" step is a push to the phase branch plus watching CI.
 
@@ -29,7 +29,7 @@
 - Never silent errors: every failed save, cover import or delete shows an alert.
 - Never commit secrets, backups, personal data or the reference screenshots.
 - Tooling on Windows: git = `C:/Program Files/Git/cmd/git.exe`, gh = `C:/Program Files/GitHub CLI/gh.exe`. Commit messages end with the session's attribution lines.
-- **Design (Stefano's explicit request):** follow Apple's Human Interface Guidelines for iOS 26/27 — system list styles, system spacing and margins, large titles, standard toolbars and search placement (Liquid Glass comes from the system components). **No hard-coded paddings that fight system metrics.** Every UI task verifies the CI screenshots against this rule.
+- **Design (the user's explicit request):** follow Apple's Human Interface Guidelines for iOS 26/27 — system list styles, system spacing and margins, large titles, standard toolbars and search placement (Liquid Glass comes from the system components). **No hard-coded paddings that fight system metrics.** Every UI task verifies the CI screenshots against this rule.
 
 ## Review Focus
 
@@ -287,4 +287,4 @@ docs/…                                          spec, roadmap, INSTALL.md upda
 - [ ] **Step 2:** Secret/PII scan: `git grep -n -I -E "eyJhbGci|gho_|ghp_|Bearer [A-Za-z0-9]|api_key=|client_secret|BEGIN (RSA|EC|PRIVATE)"` and `git ls-files | grep -i -E "backup|\.csv|\.sqlite|IMG_10"` → no output. The local keys file `Desktop\Content\Memory\chiavi-api.txt` is outside the repo and must never be read into tests or fixtures in this phase.
 - [ ] **Step 3:** Look at every CI screenshot one last time for HIG spacing, English-only text, year-only dates.
 - [ ] **Step 4:** PR `phase-2-local-catalog` → `main`, checks green, squash-merge "Phase 2: local catalog (v0.2.0)", tag `v0.2.0`, watch the release run, download the IPA to `C:\Users\Computer\Desktop\Content\ContentManager-0.2.0-<build>.ipa`.
-- [ ] **Step 5:** Archive the SDD ledger to `Memory\Archive\sdd\`, update memory notes, send Stefano the summary (Italian) with what to try on the iPhone (Sideloadly: drag the new IPA over the old app, same Apple ID). Do NOT stop (user ruling 2026-12-24): go straight on to Phase 3 (import/export + migration) so the next sideload can import the old backups; deliver both IPAs together.
+- [ ] **Step 5:** Archive the SDD ledger to `Memory\Archive\sdd\`, update memory notes, send the user the summary (Italian) with what to try on the iPhone (Sideloadly: drag the new IPA over the old app, same Apple ID). Do NOT stop (user ruling 2026-12-24): go straight on to Phase 3 (import/export + migration) so the next sideload can import the old backups; deliver both IPAs together.

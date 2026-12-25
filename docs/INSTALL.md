@@ -1,13 +1,13 @@
 # Installare Content Manager su iPhone
 
-Guida per Stefano. L'app si installa dal PC con **Sideloadly**.
+Guida per l'utente. L'app si installa dal PC con **Sideloadly**.
 
 ## Prima installazione
 
 1. Sul PC installa **iTunes** e **iCloud** scaricandoli dal sito di Apple (non le versioni del Microsoft Store). Poi installa **Sideloadly**.
 2. Collega l'iPhone al PC con il cavo e, se richiesto, tocca **Autorizza** sull'iPhone.
 3. Dalla pagina **Releases** del repository su GitHub scarica il file `.ipa` dell'ultima versione.
-4. Trascina il file `.ipa` dentro Sideloadly, scegli l'iPhone e inserisci l'Apple ID di Stefano **solo dentro Sideloadly**. Premi **Start**.
+4. Trascina il file `.ipa` dentro Sideloadly, scegli l'iPhone e inserisci l'Apple ID dell'utente **solo dentro Sideloadly**. Premi **Start**.
 5. Attiva il **rinnovo automatico** ("Automatic refresh") in Sideloadly. Funziona quando il PC è acceso e l'iPhone è sulla stessa Wi-Fi del PC.
 6. Sull'iPhone, la prima volta, attiva la **Modalità sviluppatore**: Impostazioni › Privacy e sicurezza › Modalità sviluppatore (l'iPhone si riavvia).
 7. Se l'app non si apre perché il profilo non è considerato attendibile, vai su Impostazioni › Generali › VPN e gestione dispositivi, tocca il tuo Apple ID e scegli **Autorizza**.

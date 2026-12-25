@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import ContentManager
 
-@MainActor @Test func savesAndReadsAKey() throws {
+@MainActor @Test func savesAndLoadsAKey() throws {
     let s = APIKeyStore(store: InMemorySecretStore())
     try s.set("abc123", for: .tmdbReadAccessToken)
     #expect(s.value(for: .tmdbReadAccessToken) == "abc123")
