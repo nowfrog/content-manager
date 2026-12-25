@@ -39,6 +39,22 @@ import SwiftData
     #expect(item.year == ItemYear.none)
 }
 
+@MainActor @Test func unknownStatusReadsAsTheSectionsFirstStatus() {
+    let game = CatalogItem(section: .videogames, title: "X")
+    game.statusRaw = "not a status"
+    #expect(game.status == .upcoming)
+    let movie = CatalogItem(section: .movies, title: "X")
+    movie.statusRaw = ""
+    #expect(movie.status == .didntWatch)
+}
+
+@MainActor @Test(arguments: CatalogSection.allCases)
+func newItemHasTheSectionsDefaultStatus(section: CatalogSection) {
+    let item = CatalogItem(section: section, title: "X")
+    #expect(item.status == section.defaultStatus(for: ItemYear.none, currentYear: 2026))
+    if section == .videogames { #expect(item.status == .backlog) }
+}
+
 @MainActor @Test func persistentStoreKeepsDataAcrossContainers() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

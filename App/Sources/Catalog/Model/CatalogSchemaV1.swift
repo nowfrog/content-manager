@@ -29,7 +29,10 @@ enum CatalogSchemaV1: VersionedSchema {
             self.id = UUID()
             self.sectionRaw = section.rawValue
             self.title = title
-            self.statusRaw = (section.statuses.first ?? .unread).rawValue
+            // No year yet, so the section's default for none.
+            self.statusRaw = section.defaultStatus(
+                for: ItemYear.none,
+                currentYear: Calendar(identifier: .gregorian).component(.year, from: .now)).rawValue
             self.dateAdded = Date.now
         }
 
@@ -54,7 +57,8 @@ enum CatalogSchemaV1: VersionedSchema {
         }
 
         var status: ItemStatus {
-            get { ItemStatus(rawValue: statusRaw) ?? .unread }
+            // A raw value this version does not know reads as the section's first status.
+            get { ItemStatus(rawValue: statusRaw) ?? section.statuses.first ?? .unread }
             set { statusRaw = newValue.rawValue }
         }
 
