@@ -12,6 +12,7 @@ struct SectionView: View {
     @State private var filter = CatalogFilter()
     @State private var showsFilters = false
     @State private var showsEditor = false
+    @State private var openItem: CatalogItem?
 
     private let columns = Array(repeating: GridItem(.flexible()), count: 3)
 
@@ -51,6 +52,10 @@ struct SectionView: View {
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search \(section.title)")
             .toolbar { toolbar }
+            // Not a link in the grid cell: the screen must stay when an edit takes its cell away.
+            .navigationDestination(item: $openItem) { item in
+                ItemDetailView(item: item)
+            }
             .sheet(isPresented: $showsFilters) {
                 FiltersView(section: section, items: byDateAdded(searchedItems), filter: $filter)
             }
@@ -109,11 +114,8 @@ struct SectionView: View {
         ScrollView {
             LazyVGrid(columns: columns) {
                 ForEach(items) { item in
-                    NavigationLink {
-                        // Temporary destination until ItemDetailView exists.
-                        Text(item.title)
-                            .navigationTitle(item.title)
-                            .navigationBarTitleDisplayMode(.inline)
+                    Button {
+                        openItem = item
                     } label: {
                         CoverImage(fileName: item.coverFileName, title: item.title,
                                    subtitle: item.coverSubtitle, thumbnail: true)

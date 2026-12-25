@@ -21,6 +21,10 @@ struct SearchTabView: View {
         .searchable(text: $query,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search All Items")
+        // Outside the results: the screen must stay when an edit takes its row away.
+        .navigationDestination(for: CatalogItem.self) { item in
+            ItemDetailView(item: item)
+        }
     }
 }
 
@@ -51,12 +55,7 @@ struct GlobalSearchResults: View {
                 ForEach(groups, id: \.section) { group in
                     Section(group.section.title) {
                         ForEach(group.items) { item in
-                            NavigationLink {
-                                // Temporary destination until ItemDetailView exists.
-                                Text(item.title)
-                                    .navigationTitle(item.title)
-                                    .navigationBarTitleDisplayMode(.inline)
-                            } label: {
+                            NavigationLink(value: item) {
                                 LabeledContent {
                                     Text(item.year.displayText)
                                         .monospacedDigit()

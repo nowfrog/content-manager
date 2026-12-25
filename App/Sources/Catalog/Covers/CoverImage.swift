@@ -3,20 +3,22 @@ import OSLog
 import SwiftUI
 import UIKit
 
-/// A 2:3 cover. Without an image (or if its file is missing) it shows a grey tile with title and subtitle.
+/// A 2:3 cover, or with `keepsImageShape` the whole image in its own proportions. Without an image (or if its file is missing) it shows a grey tile with title and subtitle.
 struct CoverImage: View {
     let fileName: String?
     let title: String
     let subtitle: String
     let thumbnail: Bool
+    let keepsImageShape: Bool
 
     @State private var loaded: (url: URL, image: UIImage)?
 
-    init(fileName: String?, title: String, subtitle: String, thumbnail: Bool) {
+    init(fileName: String?, title: String, subtitle: String, thumbnail: Bool, keepsImageShape: Bool = false) {
         self.fileName = fileName
         self.title = title
         self.subtitle = subtitle
         self.thumbnail = thumbnail
+        self.keepsImageShape = keepsImageShape
     }
 
     private var url: URL? {
@@ -29,9 +31,14 @@ struct CoverImage: View {
         return loaded?.url == url ? loaded?.image : nil
     }
 
+    private var aspectRatio: CGFloat {
+        guard keepsImageShape, let size = image?.size, size.height > 0 else { return 2.0 / 3.0 }
+        return size.width / size.height
+    }
+
     var body: some View {
         Color.clear
-            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .aspectRatio(aspectRatio, contentMode: .fit)
             .overlay {
                 if let image {
                     Image(uiImage: image)
