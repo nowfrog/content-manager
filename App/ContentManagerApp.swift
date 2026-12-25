@@ -34,6 +34,9 @@ struct ContentManagerApp: App {
         _keys = State(initialValue: APIKeyStore(store: store))
 
         let result = Result { try CatalogStore.makeContainer(inMemory: inMemory) }
+        if case .success(let c) = result {
+            CatalogStore.deleteUnusedCovers(context: c.mainContext, coverStore: .shared)
+        }
         #if DEBUG
         if seed, case .success(let c) = result {
             CatalogStore.seedSample(into: c.mainContext)

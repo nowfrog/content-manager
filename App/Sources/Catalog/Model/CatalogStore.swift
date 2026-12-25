@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 
 enum CatalogStore {
@@ -30,4 +31,20 @@ enum CatalogStore {
         try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appendingPathComponent("Covers"))
     }
     #endif
+}
+
+extension CatalogStore {
+    /// Deletes the covers that no item uses: an import that was interrupted leaves the ones it
+    /// had stored. Only for when nothing is storing covers, as at launch. If the items cannot
+    /// be read, nothing is deleted.
+    @MainActor
+    static func deleteUnusedCovers(context: ModelContext, coverStore: CoverStore) {
+        do {
+            let items = try context.fetch(FetchDescriptor<CatalogItem>())
+            try coverStore.deleteAll(except: Set(items.compactMap(\.coverFileName)))
+        } catch {
+            Logger(subsystem: "com.nowfrog.contentmanager", category: "covers")
+                .error("Could not delete unused covers: \(String(describing: error), privacy: .public)")
+        }
+    }
 }

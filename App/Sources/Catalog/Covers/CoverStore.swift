@@ -87,7 +87,21 @@ struct CoverStore: Sendable {
         if let failure { throw failure }
     }
 
-    func deleteAll(except used: Set<String>) throws {}
+    /// Deletes the covers, thumbnails included, whose names are not in `used`. Files that
+    /// `save` does not make are left alone.
+    func deleteAll(except used: Set<String>) throws {
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        } catch CocoaError.fileReadNoSuchFile {
+            return
+        }
+        for name in names {
+            let main = name.replacing("_thumb.jpg", with: ".jpg")
+            guard Self.isValid(main), !used.contains(main) else { continue }
+            try FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
 
     private static func isValid(_ fileName: String) -> Bool {
         fileName.wholeMatch(of: /[A-F0-9-]{36}\.jpg/.ignoresCase()) != nil
