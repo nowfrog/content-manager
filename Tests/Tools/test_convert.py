@@ -377,6 +377,57 @@ class TVfrogTests(Fixture):
         self.assertIn("Ghost Show", out)
 
 
+class TVfrogPrefixTests(Fixture):
+    def convert_frog(self, shows, following, watchlist=()):
+        (self.dir / "MOVIEBUDDY_1.backup").unlink()
+        make_movies(self.dir / "MOVIEBUDDY_1.backup",
+                    [show(n, title, loaned="Watching") for n, title in enumerate(shows, 1)])
+        self.write_frog({"following": [{"title": t} for t in following],
+                         "watchlist": [{"title": t, "next": e} for t, e in watchlist]})
+        self.offline()
+        unmatched = [(i["title"], "doesn't follow" in i["detail"])
+                     for i in self.catalog()["issues"] if i["kind"] == "unmatched"]
+        return [i["tv"] for i in self.catalog()["items"] if i["section"] == "tvShows"], unmatched
+
+    def test_base_title_matches_a_season_title(self):
+        for season in ("Sample: The Subtitle Story", "Sample and the Something"):
+            tv, unmatched = self.convert_frog(["Sample"], [season], [(season, "S02E03")])
+            self.assertEqual(tv, [{"nextEpisode": "S02E03", "allAiredWatched": False}])
+            self.assertEqual(unmatched, [])
+
+    def test_prefix_match_without_a_watchlist_entry_is_all_aired(self):
+        tv, unmatched = self.convert_frog(["Sample"], ["Sample: The Subtitle"])
+        self.assertEqual(tv, [{"nextEpisode": None, "allAiredWatched": True}])
+        self.assertEqual(unmatched, [])
+
+    def test_exact_match_wins_over_prefix(self):
+        tv, unmatched = self.convert_frog(["Sample", "Sample the Thing"], ["Sample the Thing"])
+        self.assertEqual([t["allAiredWatched"] for t in tv], [False, True])
+        self.assertEqual(unmatched, [("Sample", True)])
+
+    def test_two_qualifying_shows_stay_unmatched(self):
+        tv, unmatched = self.convert_frog(["Sample", "Sample the"], ["Sample the Thing"],
+                                          [("Sample the Thing", "S01E02")])
+        self.assertEqual(tv, [{"nextEpisode": None, "allAiredWatched": False}] * 2)
+        self.assertEqual(unmatched, [("Sample the Thing", False), ("Sample", True), ("Sample the", True)])
+
+    def test_no_prefix_match_when_the_word_continues(self):
+        tv, unmatched = self.convert_frog(["Show"], ["Showcase"])
+        self.assertEqual(tv, [{"nextEpisode": None, "allAiredWatched": False}])
+        self.assertEqual(unmatched, [("Showcase", False), ("Show", True)])
+
+    def test_a_spin_off_never_overrides_the_exactly_followed_show(self):
+        tv, unmatched = self.convert_frog(["Sample"], ["Sample", "Sample: Spin-off"],
+                                          [("Sample: Spin-off", "S05E05")])
+        self.assertEqual(tv, [{"nextEpisode": None, "allAiredWatched": True}])
+        self.assertEqual(unmatched, [("Sample: Spin-off", False)])
+
+    def test_two_season_titles_for_one_show_stay_unmatched(self):
+        tv, unmatched = self.convert_frog(["Sample"], ["Sample: One", "Sample: Two"])
+        self.assertEqual(tv, [{"nextEpisode": None, "allAiredWatched": False}])
+        self.assertEqual(unmatched, [("Sample: One", False), ("Sample: Two", False)])
+
+
 class LinkingTests(Fixture):
     def fake(self, responses):
         self.calls = []

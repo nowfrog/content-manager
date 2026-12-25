@@ -318,41 +318,65 @@ def apply_tvfrog(data, conversion):
         if show["status"] == "watching":
             watching.setdefault(normalize(show["title"]), []).append(show)
 
-    matched, reported = {}, set()
+    def find(key):
+        """(show, exact): the one Watching show a normalized TVfrog title stands for, or (None, False)."""
+        if key in watching:
+            candidates, exact = watching[key], True
+        else:
+            # Anthologies: TVfrog follows the season ("Show: The Subtitle"), MovieBuddy has "Show".
+            candidates = [show for title, group in watching.items()
+                          if title and key.startswith(title + " ") for show in group]
+            exact = False
+        return (candidates[0], exact) if len(candidates) == 1 else (None, False)
+
+    reported = set()
 
     def unmatched(title, detail):
         if normalize(title) not in reported:
             reported.add(normalize(title))
             conversion.add_issue("unmatched", title, detail)
 
+    found = {normalize(entry["title"]): find(normalize(entry["title"])) for entry in data["following"]}
+    claims = {}  # show id -> {normalized TVfrog title: exact}
+    for key, (show, exact) in found.items():
+        if show:
+            claims.setdefault(show["id"], {})[key] = exact
+
+    matched, contested = {}, set()  # normalized TVfrog title -> show; ids claimed by several titles
     for entry in data["following"]:
         key = normalize(entry["title"])
-        candidates = watching.get(key, []) if key else []
-        if len(candidates) == 1:
-            matched[key] = candidates[0]
-        else:
-            unmatched(entry["title"], f"TVfrog follows '{entry['title']}', but it doesn't match exactly one "
-                                      "TV show being watched in MovieBuddy.")
+        show, exact = found[key]
+        # An exact title beats any prefix; several prefix titles for one show can't be told apart.
+        if show and (exact or len(claims[show["id"]]) == 1):
+            matched[key] = show
+            continue
+        if show and not any(claims[show["id"]].values()):
+            contested.add(show["id"])
+        unmatched(entry["title"], f"TVfrog follows '{entry['title']}', but it doesn't match exactly one "
+                                  "TV show being watched in MovieBuddy.")
 
-    waiting = {}
+    followed = {show["id"] for show in matched.values()}
+    waiting = {}  # show id -> next episode
     for entry in data["watchlist"]:
-        episode = entry.get("next")
+        key, episode = normalize(entry["title"]), entry.get("next")
+        # A title TVfrog also follows keeps that entry's result; any other is matched the same way.
+        show = matched.get(key) if key in found else find(key)[0]
         if not isinstance(episode, str) or not re.fullmatch(r"S[0-9]{2,}E[0-9]{2,}", episode):
             conversion.unknown.append(f"TVfrog '{entry['title']}': unknown next episode {episode!r}")
-        elif normalize(entry["title"]) in matched:
-            waiting[normalize(entry["title"])] = episode
+        elif show and show["id"] in followed:
+            waiting[show["id"]] = episode
         else:
             unmatched(entry["title"], f"TVfrog has a next episode for '{entry['title']}', "
                                       "but no matched TV show.")
 
-    followed = {show["id"] for show in matched.values()}
     for show in shows:
-        if show["status"] == "watching" and show["id"] not in followed:
+        if show["status"] == "watching" and show["id"] not in followed | contested:
             unmatched(show["title"], f"'{show['title']}' is Watching but TVfrog doesn't follow it "
                                      "\u2014 episodes not marked.")
 
-    for key, show in matched.items():
-        show["tv"] = {"nextEpisode": waiting.get(key), "allAiredWatched": key not in waiting}
+    for show in matched.values():
+        next_episode = waiting.get(show["id"])
+        show["tv"] = {"nextEpisode": next_episode, "allAiredWatched": next_episode is None}
 
 
 class Fetcher:
