@@ -42,10 +42,11 @@ struct CatalogArchive: Codable, Equatable, Sendable {
         }
     }
 
-    /// The file as `decode` reads it: dates in UTC with whole seconds.
+    /// The file as `decode` reads it: dates in UTC with whole seconds, pretty-printed, keys sorted.
     func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(self)
     }
 }

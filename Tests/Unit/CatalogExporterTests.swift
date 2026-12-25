@@ -213,23 +213,28 @@ private func contents(of path: String, in url: URL) throws -> Data {
     #expect(catalog.items.map(\.id) == [earlier.id, later.id])
     #expect(catalog.items.map(\.cover) == ["covers/\(earlier.id.uuidString).jpg", nil])
     #expect(catalog.issues.isEmpty)
-    let stored = try #require(fixture.covers.url(for: try #require(earlier.coverFileName), thumbnail: false))
+    let fileName = try #require(earlier.coverFileName)
+    let stored = try #require(fixture.covers.url(for: fileName, thumbnail: false))
     let exported = try contents(of: "covers/\(earlier.id.uuidString).jpg", in: url)
-    #expect(exported == (try Data(contentsOf: stored)))
+    let original = try Data(contentsOf: stored)
+    #expect(exported == original)
 
     // A second export of the day takes the place of the first.
     try fixture.add("Newest", date: added.addingTimeInterval(120))
     let again = try await fixture.export()
     #expect(again == url)
-    #expect(try ArchiveReader(url: again).catalog().items.count == 3)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.exports.path) == [url.lastPathComponent])
+    let count = try ArchiveReader(url: again).catalog().items.count
+    #expect(count == 3)
+    let written = try FileManager.default.contentsOfDirectory(atPath: fixture.exports.path)
+    #expect(written == [url.lastPathComponent])
 }
 
 @MainActor @Test func aMissingCoverFileIsReportedAndTheExportGoesOn() async throws {
     let fixture = try Fixture()
     defer { fixture.remove() }
     let item = try fixture.add("Coverless", cover: true)
-    try fixture.covers.delete(fileName: try #require(item.coverFileName))
+    let fileName = try #require(item.coverFileName)
+    try fixture.covers.delete(fileName: fileName)
 
     var missing: [String] = []
     let exporter = CatalogExporter { missing.append($0) }
@@ -238,7 +243,8 @@ private func contents(of path: String, in url: URL) throws -> Data {
     _ = try await fixture.export()
 
     #expect(missing == ["Coverless"])
-    #expect(try ArchiveReader(url: url).catalog().items.map(\.cover) == [nil])
+    let exportedCovers = try ArchiveReader(url: url).catalog().items.map(\.cover)
+    #expect(exportedCovers == [nil])
     // Exporting again does not pile up issues.
     let issues = try fixture.issues()
     #expect(issues.map(\.kind) == ["export"])
