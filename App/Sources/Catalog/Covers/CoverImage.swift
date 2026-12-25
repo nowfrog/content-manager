@@ -3,22 +3,23 @@ import OSLog
 import SwiftUI
 import UIKit
 
-/// A 2:3 cover, or with `keepsImageShape` the whole image in its own proportions. Without an image (or if its file is missing) it shows a grey tile with title and subtitle.
+/// A 2:3 cover, or with `fitting` the whole image in its own proportions, as large as fits
+/// that size. Without an image (or if its file is missing) it shows a grey tile with title and subtitle.
 struct CoverImage: View {
     let fileName: String?
     let title: String
     let subtitle: String
     let thumbnail: Bool
-    let keepsImageShape: Bool
+    let fitting: CGSize?
 
     @State private var loaded: (url: URL, image: UIImage)?
 
-    init(fileName: String?, title: String, subtitle: String, thumbnail: Bool, keepsImageShape: Bool = false) {
+    init(fileName: String?, title: String, subtitle: String, thumbnail: Bool, fitting: CGSize? = nil) {
         self.fileName = fileName
         self.title = title
         self.subtitle = subtitle
         self.thumbnail = thumbnail
-        self.keepsImageShape = keepsImageShape
+        self.fitting = fitting
     }
 
     private var url: URL? {
@@ -32,7 +33,7 @@ struct CoverImage: View {
     }
 
     private var aspectRatio: CGFloat {
-        guard keepsImageShape, let size = image?.size, size.height > 0 else { return 2.0 / 3.0 }
+        guard fitting != nil, let size = image?.size, size.height > 0 else { return 2.0 / 3.0 }
         return size.width / size.height
     }
 
@@ -49,6 +50,9 @@ struct CoverImage: View {
                 }
             }
             .clipped()
+            // A width, not a maximum height: in a scroll view the height on offer is unlimited,
+            // so only the width can keep a tall image inside the size.
+            .frame(width: fitting.map { min($0.width, $0.height * aspectRatio) })
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(subtitle.isEmpty ? title : "\(title), \(subtitle)")
             .accessibilityAddTraits(.isImage)

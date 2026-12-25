@@ -56,16 +56,13 @@ struct ItemDetailView: View {
         .sheet(isPresented: $showsEditor) {
             ItemEditorView(mode: .edit(item))
         }
-        .coverPicker(isPresented: $showsCoverPicker, isLoading: $isLoadingCover) { data in
-            await changeCover { $0.pendingCoverData = data }
-        }
     }
 
     // MARK: - Cover and heading
 
     private var cover: some View {
         CoverImage(fileName: item.coverFileName, title: item.title, subtitle: item.coverSubtitle,
-                   thumbnail: false, keepsImageShape: true)
+                   thumbnail: false, fitting: CGSize(width: 260, height: 390))
             .accessibilityIdentifier("detail.cover")
             .overlay {
                 if isChangingCover {
@@ -79,7 +76,6 @@ struct ItemDetailView: View {
             // A shadow alone does not show on the dark background.
             .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12)) }
             .shadow(color: .black.opacity(0.4), radius: 18, y: 10)
-            .frame(maxWidth: 260, maxHeight: 390)
     }
 
     private var heading: some View {
@@ -236,6 +232,10 @@ struct ItemDetailView: View {
                 Button("Delete", role: .destructive) { delete() }
                 Button("Cancel", role: .cancel) {}
             }
+            // Likewise for the choice of where a new cover comes from.
+            .coverPicker(isPresented: $showsCoverPicker, isLoading: $isLoadingCover) { data in
+                await changeCover { $0.pendingCoverData = data }
+            }
         }
     }
 
@@ -264,7 +264,11 @@ struct ItemDetailView: View {
         do {
             try await draft.apply(to: item, coverStore: .shared)
         } catch {
-            errorMessage = error is CoverError ? "Couldn't use this image." : "Couldn't save changes."
+            errorMessage = if case CoverError.notAnImage = error {
+                "Couldn't use this image."
+            } else {
+                "Couldn't save changes."
+            }
         }
     }
 
