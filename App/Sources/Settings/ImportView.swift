@@ -100,6 +100,7 @@ private struct ImportProgressView: View {
     @State private var fraction = 0.0
     @State private var started = false
     @State private var outcome: Outcome?
+    @State private var longJob = LongJob()
 
     private struct Outcome {
         let title: String
@@ -116,6 +117,7 @@ private struct ImportProgressView: View {
         }
         .padding(40)
         .task { await run() }
+        .onDisappear { longJob.end() }
         .alert(outcome?.title ?? "", isPresented: Binding(get: { outcome != nil }, set: { _ in }),
                presenting: outcome) { _ in
             Button("OK") { dismiss() }
@@ -125,15 +127,14 @@ private struct ImportProgressView: View {
     private func run() async {
         guard !started else { return }
         started = true
+        longJob.begin(inBackground: true)
+        defer { longJob.end() }
         // A context of its own: a failed import rolls back nothing but itself.
         let importer = CatalogImporter(context: ModelContext(modelContext.container), coverStore: .shared)
         do {
             let summary = try await importer.run(job.archive.reader, mode: job.mode) { fraction = $0 }
             if job.mode == .replace { onReplace() }
-            var lines: [String] = []
-            if summary.duplicatesSkipped > 0 { lines.append("\(summary.duplicatesSkipped) duplicates skipped") }
-            if summary.issues > 0 { lines.append("\(summary.issues) issues — see Settings › Issues") }
-            outcome = Outcome(title: "Imported \(summary.added) items", message: lines.joined(separator: "\n"))
+            outcome = Outcome(title: summary.title, message: summary.message)
         } catch {
             outcome = Outcome(title: "Import Failed", message: error.localizedDescription)
         }
