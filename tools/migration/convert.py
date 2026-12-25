@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import csv
 import difflib
+import hashlib
 import io
 import json
 import os
@@ -241,6 +242,16 @@ def parse_day(text):
         return None
 
 
+def game_id(row, index):
+    """The export leaves `uuid` empty; the cover file is named after the app's own id."""
+    named = re.match(r"([0-9A-Fa-f-]{36})_cover\.", row["coverImageName"])
+    if row["uuid"] or named:
+        return row["uuid"] or named[1]
+    # Neither: stable as long as the file doesn't change.
+    key = f"{row['name']}|{row['platformName']}|{row['addedToCollectionDate']}|{index}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()
+
+
 def read_games(path, conversion):
     try:
         text = path.read_bytes().decode("utf-8-sig")
@@ -250,7 +261,7 @@ def read_games(path, conversion):
     missing = [c for c in CSV_COLUMNS if c not in (reader.fieldnames or [])]
     if missing:
         raise ConversionError(f"{path.name} lacks the column(s): {', '.join(missing)}")
-    for row in reader:
+    for index, row in enumerate(reader):
         row = {column: row[column] or "" for column in CSV_COLUMNS}
         where = f"Inventory '{row['name']}'"
         conversion.before["inventory"][row["status"]] += 1
@@ -275,7 +286,7 @@ def read_games(path, conversion):
             cover = (path.parent / cover_name).read_bytes()
 
         conversion.add_item(
-            "inventory", row["uuid"], "videogames", row["name"], added,
+            "inventory", game_id(row, index), "videogames", row["name"], added,
             cover=cover, has_cover=bool(cover_name), status=status, year=year,
             platform=conversion.lookup(PLATFORMS, row["platformName"], "platform", where),
             region=conversion.lookup(GAME_REGIONS, row["region"], "region", where))
@@ -333,6 +344,12 @@ def apply_tvfrog(data, conversion):
         else:
             unmatched(entry["title"], f"TVfrog has a next episode for '{entry['title']}', "
                                       "but no matched TV show.")
+
+    followed = {show["id"] for show in matched.values()}
+    for show in shows:
+        if show["status"] == "watching" and show["id"] not in followed:
+            unmatched(show["title"], f"'{show['title']}' is Watching but TVfrog doesn't follow it "
+                                     "\u2014 episodes not marked.")
 
     for key, show in matched.items():
         show["tv"] = {"nextEpisode": waiting.get(key), "allAiredWatched": key not in waiting}

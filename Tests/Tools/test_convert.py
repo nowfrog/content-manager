@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import uuid
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -217,7 +219,6 @@ class MappingTests(Fixture):
         first = {t: i["id"] for t, i in self.items().items()}
         self.offline()
         self.assertEqual(first, {t: i["id"] for t, i in self.items().items()})
-        import uuid
         for title, key in (("Test Book", "bookbuddy:B-1"), ("Test Film", "moviebuddy:M-1"),
                            ("Test Game", "inventory:G-1")):
             self.assertEqual(first[title], str(uuid.uuid5(uuid.NAMESPACE_URL, key)).upper())
@@ -314,7 +315,54 @@ class FailureTests(Fixture):
         self.assertIn("'G-1'", err)
 
 
+class InventoryIdTests(Fixture):
+    COVER_ID = "0A1B2C3D-1111-2222-3333-444455556666"
+
+    def ids(self):
+        self.offline()
+        return {t: i["id"] for t, i in self.items().items() if i["section"] == "videogames"}
+
+    def expected(self, source_id):
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"inventory:{source_id}")).upper()
+
+    def test_empty_uuid_uses_the_cover_name_then_a_row_hash(self):
+        cover = f"{self.COVER_ID}_cover.png"
+        (self.inventory / cover).write_bytes(PNG)
+        self.write_games([game("", "Covered", cover=cover), game("", "Bare"), game("", "Bare"),
+                          game("", "Odd Cover", cover="one.png"), game("G-9", "Has Uuid", cover="x_cover.png")])
+        first = self.ids()
+        self.assertEqual(first["Covered"], self.expected(self.COVER_ID))
+        self.assertEqual(first["Has Uuid"], self.expected("G-9"))
+        digest = hashlib.sha1(b"Odd Cover|pc|2026-01-02|3").hexdigest()
+        self.assertEqual(first["Odd Cover"], self.expected(digest))
+        self.assertEqual(first, self.ids())
+        self.assertEqual(len({i["id"] for i in self.catalog()["items"]}), len(self.catalog()["items"]))
+
+    def test_identical_rows_without_uuid_or_cover_stay_distinct(self):
+        self.write_games([game("", "Bare"), game("", "Bare")])
+        self.offline()
+        ids = [i["id"] for i in self.catalog()["items"] if i["title"] == "Bare"]
+        self.assertEqual(ids, [self.expected(hashlib.sha1(f"Bare|pc|2026-01-02|{n}".encode()).hexdigest())
+                               for n in (0, 1)])
+
+    def test_two_rows_with_the_same_cover_id_are_fatal(self):
+        cover = f"{self.COVER_ID}_cover.png"
+        self.write_games([game("", "A", cover=cover), game("", "B", cover=cover)])
+        code, _, err = self.run_tool("--offline")
+        self.assertEqual(code, 1)
+        self.assertIn(self.COVER_ID, err)
+
+
 class TVfrogTests(Fixture):
+    def test_watching_show_tvfrog_does_not_follow_is_unmatched(self):
+        self.write_frog({**FROG, "watchlist": [], "following": []})
+        self.offline()
+        details = [i["detail"] for i in self.catalog()["issues"] if i["kind"] == "unmatched"]
+        self.assertEqual(details, [
+            f"'{t}' is Watching but TVfrog doesn't follow it — episodes not marked."
+            for t in ("Sample Show", "Fish & Chips: Caf\u00e9")])
+        self.assertEqual(self.items()["Sample Show"]["tv"], {"nextEpisode": None, "allAiredWatched": False})
+
     def test_next_episode_all_aired_and_unmatched(self):
         out = self.offline()
         items = self.items()
