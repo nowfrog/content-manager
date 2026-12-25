@@ -105,7 +105,8 @@ final class CatalogImporter {
         }.value
     }
 
-    /// What two items share when they are the same work, whatever their ids.
+    /// What two items share when they are the same work, whatever their ids. Volumes are
+    /// compared apart: one that is missing matches any.
     private struct Work: Hashable {
         let section: CatalogSection
         let title: String
@@ -119,7 +120,7 @@ final class CatalogImporter {
             self.platform = section == .videogames ? Self.folded(platform) : ""
         }
 
-        private static func folded(_ text: String) -> String {
+        static func folded(_ text: String) -> String {
             ItemDraft.normalized(text).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         }
     }
@@ -127,12 +128,17 @@ final class CatalogImporter {
     private func withoutDuplicates(_ items: [ImportPlan.PlannedItem]) throws -> [ImportPlan.PlannedItem] {
         let existing = try context.fetch(FetchDescriptor<CatalogItem>())
         let ids = Set(existing.map(\.id))
-        let works = Set(existing.map {
-            Work(section: $0.section, title: $0.title, year: $0.year, platform: $0.platform)
-        })
-        return items.filter {
-            !ids.contains($0.id) && !works.contains(
-                Work(section: $0.section, title: $0.title, year: $0.year, platform: $0.platform))
+        var volumes: [Work: Set<String>] = [:]
+        for item in existing {
+            let work = Work(section: item.section, title: item.title, year: item.year, platform: item.platform)
+            volumes[work, default: []].insert(Work.folded(item.volume))
+        }
+        return items.filter { item in
+            guard !ids.contains(item.id) else { return false }
+            let work = Work(section: item.section, title: item.title, year: item.year, platform: item.platform)
+            guard let found = volumes[work] else { return true }
+            let volume = Work.folded(item.volume)
+            return !(volume.isEmpty || found.contains("") || found.contains(volume))
         }
     }
 
