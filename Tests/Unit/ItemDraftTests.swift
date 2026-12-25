@@ -22,11 +22,15 @@ private func makeStore() -> (CoverStore, URL) {
 
 /// True when both the cover and its thumbnail are on disk.
 private func hasFiles(_ name: String, in store: CoverStore) -> Bool {
-    [false, true].allSatisfy { FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: $0).path) }
+    [false, true].allSatisfy { thumbnail in
+        store.url(for: name, thumbnail: thumbnail).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
 }
 
 private func hasNoFiles(_ name: String, in store: CoverStore) -> Bool {
-    [false, true].allSatisfy { !FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: $0).path) }
+    [false, true].allSatisfy { thumbnail in
+        store.url(for: name, thumbnail: thumbnail).map { !FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
 }
 
 /// `apply` only writes to an item that is still in a context.
@@ -251,7 +255,7 @@ struct ItemDraftTests {
 
     @Test func alertMessagesAreReadable() {
         #expect(CoverError.notAnImage.localizedDescription == "Couldn't use this image.")
-        let errors: [any Error] = [CoverError.notAnImage, CoverError.writeFailed, CoverError.invalidFileName,
+        let errors: [any Error] = [CoverError.notAnImage, CoverError.writeFailed, CoverError.invalidName,
                                    ItemGone(), InvalidDraft(message: "Title is required")]
         for error in errors {
             let text = error.localizedDescription
