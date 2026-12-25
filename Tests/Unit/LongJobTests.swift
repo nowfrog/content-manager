@@ -46,12 +46,12 @@ import UIKit
     #expect(!host.isIdleTimerDisabled)
 }
 
-@MainActor @Test func endsTheBackgroundTaskWhenItsTimeRunsOut() throws {
+@MainActor @Test func endsTheBackgroundTaskWhenItsTimeRunsOut() {
     let host = FakeHost()
     let job = LongJob(host: host)
     job.begin(inBackground: true)
 
-    try #require(host.expire)()
+    host.expire?()
 
     #expect(host.ended == [UIBackgroundTaskIdentifier(rawValue: 1)])
     // The job itself is not over.
