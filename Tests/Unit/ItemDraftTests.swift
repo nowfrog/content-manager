@@ -193,6 +193,25 @@ struct ItemDraftTests {
         }
     }
 
+    @Test func removingAnItemDeletesItAndItsCoverFiles() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var draft = ItemDraft(section: .books)
+        draft.title = "Dune"
+        draft.pendingCoverData = makePNG()
+        let item = try await draft.makeItem(section: .books, coverStore: store)
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        _ = try inserted(item, in: container)
+        let cover = try #require(item.coverFileName)
+
+        try item.removeFromCatalog(coverStore: store)
+
+        #expect(try container.mainContext.fetchCount(FetchDescriptor<CatalogItem>()) == 0)
+        #expect(hasNoFiles(cover, in: store))
+        // A second removal of the same item has nothing left to do.
+        try item.removeFromCatalog(coverStore: store)
+    }
+
     @Test func unreadableCoverLeavesItemUntouched() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }

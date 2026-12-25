@@ -83,7 +83,9 @@ final class SectionUITests: XCTestCase {
         XCTAssertEqual(cells(in: app).count, 1)
 
         cells(in: app).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Neuromancer"].waitForExistence(timeout: 15))
+        let title = app.staticTexts["detail.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        XCTAssertEqual(title.label, "Neuromancer")
     }
 
     @MainActor
