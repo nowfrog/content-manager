@@ -18,6 +18,8 @@ final class ExportUITests: XCTestCase {
         XCTAssertTrue(share.waitForExistence(timeout: 30))
         share.tap()
         XCTAssertTrue(app.descendants(matching: .any)["ActivityListView"].waitForExistence(timeout: 30))
+        // The sheet is in the accessibility tree before it has finished sliding in.
+        Thread.sleep(forTimeInterval: 3)
         snapshot(app, named: "08-Export-Share")
     }
 }
