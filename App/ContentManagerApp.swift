@@ -35,6 +35,11 @@ struct ContentManagerApp: App {
         if seed, case .success(let c) = result {
             CatalogStore.seedSample(into: c.mainContext)
             try? c.mainContext.save()
+            if ProcessInfo.processInfo.arguments.contains("-uiTestingSeedCovers") {
+                Task { @MainActor in
+                    try? await CatalogStore.seedCovers(into: c.mainContext, coverStore: .shared)
+                }
+            }
         }
         #endif
         container = result

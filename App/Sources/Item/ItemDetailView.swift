@@ -66,6 +66,7 @@ struct ItemDetailView: View {
     private var cover: some View {
         CoverImage(fileName: item.coverFileName, title: item.title, subtitle: item.coverSubtitle,
                    thumbnail: false, keepsImageShape: true)
+            .accessibilityIdentifier("detail.cover")
             .overlay {
                 if isChangingCover {
                     ZStack {

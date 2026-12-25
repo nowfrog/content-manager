@@ -93,6 +93,76 @@ final class DetailUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Change Cover"].waitForNonExistence(timeout: 15), file: file, line: line)
     }
 
+    /// Opens a book that was seeded with a generated cover.
+    @MainActor
+    private func openCoveredBook(_ title: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedSampleCatalog", "-uiTestingSeedCovers"]
+        app.launch()
+        tap("home.section.books", in: app)
+        openItem(title, in: app)
+        return app
+    }
+
+    /// Waits for the image (the placeholder is 2:3), then checks the cover fits its box.
+    @MainActor
+    private func expectFittingCover(heightPerWidth ratio: CGFloat, in app: XCUIApplication,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 15), "no cover", file: file, line: line)
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, abs(cover.frame.height / cover.frame.width - ratio) > 0.02 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        let frame = cover.frame
+        let title = app.staticTexts["detail.title"].frame
+        XCTAssertEqual(frame.height / frame.width, ratio, accuracy: 0.02,
+                       "cover is not in its own shape: \(frame)", file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.height, 391, "cover too tall: \(frame)", file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.width, 261, "cover too wide: \(frame)", file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxY, title.minY, "cover \(frame) overlaps title \(title)",
+                                 file: file, line: line)
+    }
+
+    @MainActor
+    private func openCoverSources(in app: XCUIApplication) {
+        tap("detail.more", in: app)
+        tap("Change Cover", in: app)
+        XCTAssertTrue(app.buttons["Choose from Photos"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Choose from Files"].exists)
+    }
+
+    /// Picks a source and checks that its picker comes up over the detail screen.
+    @MainActor
+    private func openPicker(_ source: String, screenshot: String, in app: XCUIApplication) {
+        app.buttons[source].tap()
+        XCTAssertTrue(app.buttons[source].waitForNonExistence(timeout: 15))
+        // The picker is another process's view: give it time to draw.
+        RunLoop.current.run(until: Date().addingTimeInterval(5))
+        snapshot(app, named: screenshot)
+        let more = app.buttons["detail.more"]
+        XCTAssertFalse(more.exists && more.isHittable, "\(source) did not open a picker")
+    }
+
+    @MainActor
+    func testTallCoverFitsAndPhotosOpensFromTheMenu() {
+        let app = openCoveredBook("Dune")
+        expectFittingCover(heightPerWidth: 2, in: app)
+        snapshot(app, named: "06d-Detail-TallCover")
+        openCoverSources(in: app)
+        snapshot(app, named: "06f-Cover-Source")
+        openPicker("Choose from Photos", screenshot: "06g-Photos-Picker", in: app)
+    }
+
+    @MainActor
+    func testWideCoverFitsAndFilesOpensFromTheMenu() {
+        let app = openCoveredBook("Neuromancer")
+        expectFittingCover(heightPerWidth: 2.0 / 3.0, in: app)
+        snapshot(app, named: "06e-Detail-WideCover")
+        openCoverSources(in: app)
+        openPicker("Choose from Files", screenshot: "06h-Files-Picker", in: app)
+    }
+
     @MainActor
     func testChangingStatusUpdatesFilterCounts() {
         let app = openSection("books", title: "Books")

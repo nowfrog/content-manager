@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import UIKit
 
 extension CatalogStore {
     /// Deterministic sample data for previews and UI tests (no randomness, no covers).
@@ -94,6 +95,35 @@ extension CatalogStore {
         add(.videogames, "Hollow Knight: Silksong", .tba, .upcoming, platform: "Nintendo Switch", region: .pal)
         add(.videogames, "Grand Theft Auto VI", .year(2027), .upcoming, platform: "PlayStation 5", region: .ntsc)
         add(.videogames, "Unannounced RPG", .tba, .upcoming, platform: "PC")
+    }
+
+    /// Gives two seeded books generated solid-colour covers that are not 2:3:
+    /// "Dune" a tall one (1:2) and "Neuromancer" a wide one (3:2). Only for UI tests.
+    @MainActor
+    static func seedCovers(into context: ModelContext, coverStore: CoverStore) async throws {
+        let covers: [(title: String, size: CGSize, color: UIColor)] = [
+            ("Dune", CGSize(width: 500, height: 1000), .systemOrange),
+            ("Neuromancer", CGSize(width: 900, height: 600), .systemTeal),
+        ]
+        let items = try context.fetch(FetchDescriptor<CatalogItem>())
+        for cover in covers {
+            guard let item = items.first(where: { $0.title == cover.title }) else { continue }
+            let (size, color) = (cover.size, cover.color)
+            // Encoding stays off the main actor, as everywhere else.
+            item.coverFileName = try await Task.detached {
+                try coverStore.save(imageData: solidImage(size: size, color: color))
+            }.value
+        }
+        try context.save()
+    }
+
+    nonisolated private static func solidImage(size: CGSize, color: UIColor) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            color.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
     }
 }
 #endif
