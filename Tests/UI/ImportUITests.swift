@@ -13,6 +13,17 @@ final class ImportUITests: XCTestCase {
         return merge
     }
 
+    /// Closes the result and waits for the screen under it to be usable again: a tap made
+    /// while the progress screen is still going away is lost.
+    @MainActor
+    private func close(_ result: XCUIElement, in app: XCUIApplication) {
+        result.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["import.progress"].waitForNonExistence(timeout: 15))
+        let usable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"),
+                                               object: app.buttons["settings.import"])
+        XCTAssertEqual(XCTWaiter().wait(for: [usable], timeout: 15), .completed)
+    }
+
     @MainActor
     func testMergingAnExportAddsItsItems() {
         let app = XCUIApplication()
@@ -33,16 +44,17 @@ final class ImportUITests: XCTestCase {
         let first = app.alerts["Imported 3 items"]
         XCTAssertTrue(first.waitForExistence(timeout: 30))
         snapshot(app, named: "07b-Import-Result")
-        first.buttons["OK"].tap()
+        close(first, in: app)
 
         merge = startImport(in: app)
         merge.tap()
         let second = app.alerts["Imported 0 items"]
         XCTAssertTrue(second.waitForExistence(timeout: 30))
         XCTAssertTrue(second.staticTexts["3 duplicates skipped"].exists)
-        second.buttons["OK"].tap()
+        close(second, in: app)
 
         app.tabBars.buttons["Library"].tap()
+        XCTAssertTrue(app.navigationBars["Content"].waitForExistence(timeout: 15))
         for (id, section, title) in [("books", "Books", "Fixture Book"),
                                      ("movies", "Movies", "Fixture Movie"),
                                      ("videogames", "Videogames", "Fixture Game")] {
