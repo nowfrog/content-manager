@@ -10,9 +10,10 @@ import ZIPFoundation
 private let added = Date(timeIntervalSince1970: 1_600_000_000)
 
 private func archived(_ title: String, id: UUID = UUID(), section: String = "books", year: ItemYear = .year(2000),
-                      status: String = "read", platform: String = "", cover: String? = nil) -> ArchivedItem {
+                      status: String = "read", platform: String = "", volume: String = "",
+                      cover: String? = nil) -> ArchivedItem {
     ArchivedItem(id: id, section: section, title: title, year: year, status: status, notes: "", dateAdded: added,
-                 cover: cover.map { "covers/\(id.uuidString).\($0)" }, authors: [], series: "", volume: "",
+                 cover: cover.map { "covers/\(id.uuidString).\($0)" }, authors: [], series: "", volume: volume,
                  language: "", directors: [], actors: [], platform: platform,
                  externalIDs: ArchivedItem.ExternalIDs())
 }
@@ -95,11 +96,13 @@ private func reader(_ items: [ArchivedItem], issues: [ArchivedIssue] = [],
     /// An item already in the catalog, with a cover.
     @discardableResult
     func seed(_ title: String, id: UUID = UUID(), section: CatalogSection = .books,
-              year: ItemYear = .year(2000), platform: String = "", cover: Bool = false) throws -> CatalogItem {
+              year: ItemYear = .year(2000), platform: String = "", volume: String = "",
+              cover: Bool = false) throws -> CatalogItem {
         let item = CatalogItem(section: section, title: title)
         item.id = id
         item.year = year
         item.platform = platform
+        item.volume = volume
         if cover { item.coverFileName = try covers.save(imageData: image(type: .png)) }
         container.mainContext.insert(item)
         try container.mainContext.save()
@@ -220,6 +223,35 @@ private struct SaveFailed: Error {}
     #expect(summary.duplicatesSkipped == 3)
     #expect(try fixture.items().count == 6)
     #expect(try fixture.items().contains { $0.title == "Old name" })
+}
+
+@MainActor @Test func mergeKeepsAnotherVolumeWithTheSameTitleAndYear() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    try fixture.seed("Saga", section: .comics, volume: "1")
+
+    let summary = try await fixture.run(reader([archived("Saga", section: "comics", volume: "2")]), .merge)
+
+    #expect(summary.added == 1)
+    #expect(summary.duplicatesSkipped == 0)
+    #expect(try fixture.items().map(\.volume).sorted() == ["1", "2"])
+}
+
+@MainActor @Test func mergeSkipsTheSameOrAnUnknownVolume() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    try fixture.seed("Saga", section: .comics, volume: "One")
+    try fixture.seed("Maus", section: .comics)
+    let source = try reader([
+        archived("saga", section: "comics", volume: " one "),
+        archived("Saga", section: "comics"),
+        archived("Maus", section: "comics", volume: "2"),
+    ])
+
+    let summary = try await fixture.run(source, .merge)
+
+    #expect(summary.added == 0)
+    #expect(summary.duplicatesSkipped == 3)
 }
 
 @MainActor @Test func replaceRemovesTheOldCatalogAndItsCovers() async throws {

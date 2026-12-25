@@ -24,6 +24,54 @@ final class ImportUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [usable], timeout: 15), .completed)
     }
 
+    /// Replace removes items whose screens are still open on other tabs' stacks.
+    @MainActor
+    func testReplacingWhileItemsAreOpenElsewhere() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedSampleCatalog", "-uiTestingImportFixture"]
+        app.launch()
+
+        let books = app.buttons["home.section.books"]
+        XCTAssertTrue(books.waitForExistence(timeout: 15))
+        books.tap()
+        let cell = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "grid.item.", "Dune")).firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 15))
+        cell.tap()
+        let title = app.staticTexts["detail.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Search"].tap()
+        let field = app.searchFields["Search All Items"]
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("Neuromancer")
+        let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search.result.")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 15))
+        found.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Settings"].tap()
+        _ = startImport(in: app)
+        app.buttons["Replace Catalog"].firstMatch.tap()
+        let result = app.alerts["Imported 3 items"]
+        XCTAssertTrue(result.waitForExistence(timeout: 30))
+        close(result, in: app)
+
+        app.tabBars.buttons["Library"].tap()
+        XCTAssertTrue(app.navigationBars["Books"].waitForExistence(timeout: 15))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 15))
+        let added = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "grid.item.", "Fixture Book")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 15))
+        XCTAssertEqual(cellLabels(in: app).count, 1)
+
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.navigationBars["Search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 15))
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     @MainActor
     func testMergingAnExportAddsItsItems() {
         let app = XCUIApplication()
