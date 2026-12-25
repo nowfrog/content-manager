@@ -38,7 +38,7 @@ struct FiltersView: View {
 
     /// `dismiss` is the sheet's here, so this closes it from a value list too.
     private var closeButton: some ToolbarContent {
-        ToolbarItem(placement: .confirmationAction) {
+        ToolbarItem(placement: .topBarTrailing) {
             Button(role: .close) {
                 dismiss()
             }
