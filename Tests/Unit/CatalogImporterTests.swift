@@ -288,7 +288,11 @@ private struct SaveFailed: Error {}
     let second = archived("Second", cover: "png")
     let source = try reader([first, second], covers: [first.cover!: image(type: .png)])
 
-    await #expect(throws: ArchiveError.unreadable) { try await fixture.run(source, .replace) }
+    await #expect {
+        try await fixture.run(source, .replace)
+    } throws: { error in
+        error.localizedDescription == "Couldn't import the cover of 'Second'. Couldn't read this file."
+    }
 
     #expect(try fixture.items().map(\.title) == ["Before"])
     #expect(fixture.files() == files)
@@ -337,4 +341,34 @@ private struct SaveFailed: Error {}
 
     #expect(try fixture.items().map(\.title) == ["Before"])
     #expect(fixture.files() == files)
+}
+
+@MainActor @Test func aCoverThatCannotBeStoredNamesItsItem() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    // A file where the covers directory goes: nothing can be written in it.
+    try Data("x".utf8).write(to: fixture.directory)
+    let book = archived("Alpha", cover: "png")
+    let source = try reader([book], covers: [book.cover!: image(type: .png)])
+
+    await #expect {
+        try await fixture.run(source, .replace)
+    } throws: { error in
+        error.localizedDescription == "Couldn't import the cover of 'Alpha'. The cover couldn't be saved."
+    }
+
+    #expect(try fixture.items().isEmpty)
+}
+
+@Test func theResultIsSingularForOne() {
+    let one = ImportSummary(added: 1, duplicatesSkipped: 1, skipped: 0, coversAdded: 0, issues: 1)
+    #expect(one.title == "Imported 1 item")
+    #expect(one.message == "1 duplicate skipped\n1 issue — see Settings › Issues")
+}
+
+@Test func theResultIsPluralOtherwise() {
+    let two = ImportSummary(added: 0, duplicatesSkipped: 2, skipped: 0, coversAdded: 0, issues: 2)
+    #expect(two.title == "Imported 0 items")
+    #expect(two.message == "2 duplicates skipped\n2 issues — see Settings › Issues")
+    #expect(ImportSummary(added: 2, duplicatesSkipped: 0, skipped: 0, coversAdded: 0, issues: 0).message.isEmpty)
 }

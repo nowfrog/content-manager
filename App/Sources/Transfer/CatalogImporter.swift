@@ -17,6 +17,29 @@ struct ImportSummary: Equatable {
     var issues: Int
 }
 
+extension ImportSummary {
+    /// The heading of the result.
+    var title: String { "Imported \(added) items" }
+
+    /// What else there is to say; empty when everything was added.
+    var message: String {
+        var lines: [String] = []
+        if duplicatesSkipped > 0 { lines.append("\(duplicatesSkipped) duplicates skipped") }
+        if issues > 0 { lines.append("\(issues) issues — see Settings › Issues") }
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// A cover that stopped the import, named by its item.
+struct CoverImportError: LocalizedError {
+    let title: String
+    let underlying: any Error
+
+    var errorDescription: String? {
+        "Couldn't import the cover of '\(title)'. \(underlying.localizedDescription)"
+    }
+}
+
 /// Adds an export's items to the catalog: all of them, or nothing if anything fails.
 @MainActor
 final class CatalogImporter {

@@ -74,6 +74,12 @@ private struct ExportSheet: View {
         started = true
         var missing = 0
         do {
+            #if DEBUG
+            // UI tests cannot make a real export fail.
+            if ProcessInfo.processInfo.arguments.contains("-uiTestingExportFails") {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            #endif
             let exporter = CatalogExporter { _ in missing += 1 }
             // A context of its own: it saves nothing but the export's issues.
             let url = try await exporter.export(context: ModelContext(modelContext.container),

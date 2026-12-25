@@ -9,8 +9,14 @@ private func makeDirectory() throws -> URL {
     return dir
 }
 
+private struct Written: Equatable {
+    let id: UUID
+    let dateAdded: Date
+    let status: ItemStatus
+}
+
 /// Writes a store the way version 0.2.0 did: the V1 schema, without the V2 models.
-@MainActor private func writeV1Store(at url: URL) throws {
+@MainActor private func writeV1Store(at url: URL) throws -> [Written] {
     let schema = Schema(versionedSchema: CatalogSchemaV1.self)
     let config = ModelConfiguration(CatalogStore.storeName, schema: schema, url: url, cloudKitDatabase: .none)
     let container = try ModelContainer(for: schema, configurations: [config])
@@ -24,20 +30,27 @@ private func makeDirectory() throws -> URL {
     game.platform = "P"
     game.region = .japan
     game.year = .tba
+    // Neither a new item's date nor its status, so that a default cannot pass for them.
+    book.dateAdded = Date(timeIntervalSince1970: 1_500_000_000)
+    book.status = .read
+    game.dateAdded = Date(timeIntervalSince1970: 1_600_000_000)
+    game.status = .played
     container.mainContext.insert(book)
     container.mainContext.insert(game)
     try container.mainContext.save()
+    return [book, game].map { Written(id: $0.id, dateAdded: $0.dateAdded, status: $0.status) }
 }
 
 @MainActor @Test func versionOneStoreMigratesWithItsItems() throws {
     let dir = try makeDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let url = dir.appendingPathComponent("ContentManager.store")
-    try writeV1Store(at: url)
+    let written = try writeV1Store(at: url)
 
     let container = try CatalogStore.makeContainer(inMemory: false, url: url)
     let items = try container.mainContext.fetch(FetchDescriptor<CatalogItem>(sortBy: [SortDescriptor(\.title)]))
     #expect(items.map(\.title) == ["First", "Second"])
+    #expect(items.map { Written(id: $0.id, dateAdded: $0.dateAdded, status: $0.status) } == written)
     let book = try #require(items.first)
     let game = try #require(items.last)
     #expect(book.section == .books)

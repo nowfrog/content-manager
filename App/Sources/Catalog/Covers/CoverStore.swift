@@ -87,6 +87,8 @@ struct CoverStore: Sendable {
         if let failure { throw failure }
     }
 
+    func deleteAll(except used: Set<String>) throws {}
+
     private static func isValid(_ fileName: String) -> Bool {
         fileName.wholeMatch(of: /[A-F0-9-]{36}\.jpg/.ignoresCase()) != nil
     }

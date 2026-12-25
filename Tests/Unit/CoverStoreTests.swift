@@ -181,3 +181,18 @@ private func inspect(_ url: URL) throws -> (type: String, width: Int, height: In
     #expect(FileManager.default.fileExists(atPath: main.path))
     #expect(!FileManager.default.fileExists(atPath: thumbnail.path))
 }
+
+@MainActor @Test func deletesOnlyTheCoversNoItemUses() throws {
+    let (store, dir) = makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // Nothing to do before the first cover.
+    try store.deleteAll(except: [])
+    let used = try store.save(imageData: makePNG(width: 40, height: 60))
+    _ = try store.save(imageData: makePNG(width: 40, height: 60))
+    try Data("x".utf8).write(to: dir.appendingPathComponent("notes.txt"))
+
+    try store.deleteAll(except: [used])
+
+    let left = try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+    #expect(left == [used, "\(used.dropLast(4))_thumb.jpg", "notes.txt"].sorted())
+}
