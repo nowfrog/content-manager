@@ -6,7 +6,7 @@ extension CatalogSchemaV2 {
     @Model
     final class CatalogIssue {
         @Attribute(.unique) var id: UUID = UUID()
-        /// "import" or "unmatched".
+        /// "import", "export" or "unmatched".
         var kind: String = ""
         var title: String = ""
         var detail: String = ""

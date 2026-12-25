@@ -47,6 +47,7 @@ struct SettingsView: View {
             }
             Section("Catalog") {
                 ImportView()
+                ExportView()
             }
             Section("About") {
                 HStack {
