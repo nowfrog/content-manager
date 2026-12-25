@@ -38,15 +38,25 @@ struct FilterValue: Hashable {
 struct CatalogFilter: Equatable {
     static let unassigned = "Unassigned"
 
-    /// Normalized value key per dimension.
-    var selections: [FilterDimension: String] = [:]
+    /// A picked value: its normalized key, and the text it was picked as, which stays
+    /// readable after the last item with it is edited away.
+    struct Selection: Equatable {
+        let key: String
+        let display: String
+    }
+
+    var selections: [FilterDimension: Selection] = [:]
+
+    mutating func select(_ value: FilterValue, for dimension: FilterDimension) {
+        selections[dimension] = Selection(key: value.key, display: value.key)
+    }
 
     /// Matching items, in the order given.
     func apply(_ items: [CatalogItem]) -> [CatalogItem] {
         guard !selections.isEmpty else { return items }
         return items.filter { item in
-            selections.allSatisfy { dimension, key in
-                Self.entries(of: item, for: dimension).contains { $0.key == key }
+            selections.allSatisfy { dimension, selection in
+                Self.entries(of: item, for: dimension).contains { $0.key == selection.key }
             }
         }
     }

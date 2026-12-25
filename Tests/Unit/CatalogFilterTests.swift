@@ -51,7 +51,7 @@ struct CatalogFilterTests {
         #expect(found.map(\.count) == [2, 1])
 
         var filter = CatalogFilter()
-        filter.selections[.field(.language)] = found[0].key
+        filter.select(found[0], for: .field(.language))
         #expect(filter.apply(items).map(\.title) == ["B", "C"])
     }
 
@@ -85,8 +85,8 @@ struct CatalogFilterTests {
         var filter = CatalogFilter()
         #expect(filter.apply(items).count == 3)
 
-        filter.selections[.status] = values(.status, items).first { $0.display == "Read" }?.key
-        filter.selections[.field(.authors)] = values(.field(.authors), items).first { $0.display == "Ben" }?.key
+        for value in values(.status, items) where value.display == "Read" { filter.select(value, for: .status) }
+        for value in values(.field(.authors), items) where value.display == "Ben" { filter.select(value, for: .field(.authors)) }
         #expect(filter.apply(items).map(\.title) == ["Both"])
     }
 
@@ -103,4 +103,23 @@ struct CatalogFilterTests {
         let none = item("B", section: .videogames)
         #expect(values(.field(.region), [japan, none]).map(\.display) == ["Unassigned", "JAPAN"])
     }
+
+    @Test func selectionKeepsItsTextWhenNothingMatches() throws {
+        let book = item("A", authors: ["Ann Leckie"])
+        var filter = CatalogFilter()
+        for value in values(.field(.authors), [book]) { filter.select(value, for: .field(.authors)) }
+        for value in values(.status, [book]) { filter.select(value, for: .status) }
+
+        // An edit can remove the last item that had the picked values.
+        book.authors = []
+        book.status = .read
+        #expect(filter.apply([book]).isEmpty)
+        #expect(filter.selections[.field(.authors)]?.display == "Ann Leckie")
+        #expect(filter.selections[.status]?.display == "Unread")
+
+        var unassigned = CatalogFilter()
+        for value in values(.field(.language), [book]) { unassigned.select(value, for: .field(.language)) }
+        #expect(unassigned.selections[.field(.language)]?.display == "Unassigned")
+    }
+
 }

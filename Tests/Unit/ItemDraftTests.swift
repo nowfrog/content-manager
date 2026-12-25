@@ -1,0 +1,165 @@
+import Foundation
+import SwiftData
+import Testing
+import UIKit
+@testable import ContentManager
+
+/// A store in its own temporary directory.
+private func makeStore() -> (CoverStore, URL) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    return (CoverStore(directory: dir), dir)
+}
+
+@MainActor private func makePNG() -> Data {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let size = CGSize(width: 40, height: 60)
+    return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+        UIColor.red.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+    }
+}
+
+/// True when both the cover and its thumbnail are on disk.
+private func hasFiles(_ name: String, in store: CoverStore) -> Bool {
+    [false, true].allSatisfy { FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: $0).path) }
+}
+
+private func hasNoFiles(_ name: String, in store: CoverStore) -> Bool {
+    [false, true].allSatisfy { !FileManager.default.fileExists(atPath: store.url(for: name, thumbnail: $0).path) }
+}
+
+@MainActor
+struct ItemDraftTests {
+    @Test func draftValidation() {
+        var draft = ItemDraft(section: .books)
+        #expect(draft.validationMessage == "Title is required")
+        draft.title = "   "
+        #expect(draft.validationMessage == "Title is required")
+        draft.title = "Dune"
+        draft.yearText = "abc"
+        #expect(draft.validationMessage == "Enter a 4-digit year or TBA")
+        for valid in ["", "1965", "tba", " TBA "] {
+            draft.yearText = valid
+            #expect(draft.validationMessage == nil, "year '\(valid)'")
+        }
+    }
+
+    @Test func draftNormalizesWhitespace() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var draft = ItemDraft(section: .mangas)
+        draft.title = "  Akira  "
+        draft.authors = ["  ", " Otomo "]
+        let item = try await draft.makeItem(section: .mangas, coverStore: store)
+        #expect(item.title == "Akira")
+        #expect(item.authors == ["Otomo"])
+
+        draft.title = " The   Long \t Way \n Home "
+        draft.series = "  Dragon   Ball "
+        draft.notes = "  first line\n\nsecond   line \n"
+        let other = try await draft.makeItem(section: .mangas, coverStore: store)
+        #expect(other.title == "The Long Way Home")
+        #expect(other.series == "Dragon Ball")
+        #expect(other.notes == "first line\n\nsecond   line")
+    }
+
+    @Test func draftRoundTripsItem() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let item = CatalogItem(section: .videogames, title: "Chrono Trigger")
+        item.year = .year(1995)
+        item.status = .playing
+        item.notes = "New Game+"
+        item.platform = "Super Nintendo"
+        item.region = .japan
+        item.authors = ["A"]
+        item.series = "S"
+        item.volume = "2"
+        item.language = "Japanese"
+        item.directors = ["D"]
+        item.actors = ["X", "Y"]
+        item.coverFileName = "existing.jpg"
+
+        let draft = ItemDraft(item: item)
+        try await draft.apply(to: item, coverStore: store)
+
+        #expect(item.title == "Chrono Trigger")
+        #expect(item.year == .year(1995))
+        #expect(item.status == .playing)
+        #expect(item.notes == "New Game+")
+        #expect(item.platform == "Super Nintendo")
+        #expect(item.region == .japan)
+        #expect(item.authors == ["A"])
+        #expect(item.series == "S")
+        #expect(item.volume == "2")
+        #expect(item.language == "Japanese")
+        #expect(item.directors == ["D"])
+        #expect(item.actors == ["X", "Y"])
+        #expect(item.coverFileName == "existing.jpg")
+        #expect(ItemDraft(item: item) == draft)
+    }
+
+    @Test func newGameDraftDefaultsToUpcomingForTBA() {
+        var draft = ItemDraft(section: .videogames)
+        #expect(draft.status == .backlog)
+        draft.yearText = "TBA"
+        #expect(draft.status == .upcoming)
+        draft.yearText = "1999"
+        #expect(draft.status == .backlog)
+        // Once chosen by hand, the status no longer follows the year.
+        draft.status = .played
+        draft.yearText = "TBA"
+        #expect(draft.status == .played)
+    }
+
+    @Test func applyReplacingCoverDeletesOldFile() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var draft = ItemDraft(section: .books)
+        draft.title = "Dune"
+        draft.pendingCoverData = makePNG()
+        let item = try await draft.makeItem(section: .books, coverStore: store)
+        let old = try #require(item.coverFileName)
+        #expect(hasFiles(old, in: store))
+
+        var edit = ItemDraft(item: item)
+        edit.pendingCoverData = makePNG()
+        try await edit.apply(to: item, coverStore: store)
+
+        let new = try #require(item.coverFileName)
+        #expect(new != old)
+        #expect(hasFiles(new, in: store))
+        #expect(hasNoFiles(old, in: store))
+    }
+
+    @Test func removeCoverDeletesFiles() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var draft = ItemDraft(section: .books)
+        draft.title = "Dune"
+        draft.pendingCoverData = makePNG()
+        let item = try await draft.makeItem(section: .books, coverStore: store)
+        let old = try #require(item.coverFileName)
+
+        var edit = ItemDraft(item: item)
+        edit.removeCover = true
+        try await edit.apply(to: item, coverStore: store)
+
+        #expect(item.coverFileName == nil)
+        #expect(hasNoFiles(old, in: store))
+    }
+
+    @Test func unreadableCoverLeavesItemUntouched() async {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let item = CatalogItem(section: .books, title: "Dune")
+        var draft = ItemDraft(item: item)
+        draft.title = "Changed"
+        draft.pendingCoverData = Data("hello".utf8)
+        await #expect(throws: CoverError.notAnImage) {
+            try await draft.apply(to: item, coverStore: store)
+        }
+        #expect(item.title == "Dune")
+    }
+}

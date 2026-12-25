@@ -80,7 +80,7 @@ struct SectionView: View {
         return ScrollView(.horizontal) {
             HStack {
                 ForEach(FilterDimension.all(for: section), id: \.self) { dimension in
-                    if let key = filter.selections[dimension] {
+                    if let key = filter.selections[dimension]?.key {
                         let value = CatalogFilter.values(for: dimension, in: ordered).first { $0.key == key }
                         let text = "\(dimension.title): \(value?.display ?? key)"
                         Button {

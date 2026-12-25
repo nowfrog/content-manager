@@ -21,7 +21,7 @@ struct FiltersView: View {
             .toolbar { closeButton }
             .navigationDestination(for: FilterDimension.self) { dimension in
                 FilterValuesView(dimension: dimension, values: values(for: dimension)) { value in
-                    filter.selections[dimension] = value.key
+                    filter.select(value, for: dimension)
                     dismiss()
                 }
                 .toolbar { closeButton }
