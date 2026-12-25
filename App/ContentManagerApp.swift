@@ -52,6 +52,15 @@ struct ContentManagerApp: App {
                 }
             }
         }
+        // Made-up issues for UI tests, likewise only into the in-memory catalog.
+        if inMemory, ProcessInfo.processInfo.arguments.contains("-uiTestingSeedIssues"), case .success(let c) = result {
+            CatalogStore.seedIssues(into: c.mainContext)
+            do {
+                try c.mainContext.save()
+            } catch {
+                assertionFailure("Could not save the sample issues: \(error)")
+            }
+        }
         #endif
         container = result
     }
