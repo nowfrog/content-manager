@@ -566,6 +566,55 @@ class LinkingTests(Fixture):
         self.assertFalse(self.out.exists())
 
 
+class AkaTests(Fixture):
+    LOOKUP = "https://api.tvmaze.com/lookup/shows?imdb=tt0000002"
+    AKAS = "https://api.tvmaze.com/shows/100/akas"
+
+    def link(self, title, name, akas=None, akas_error=None):
+        (self.dir / "MOVIEBUDDY_1.backup").unlink()
+        make_movies(self.dir / "MOVIEBUDDY_1.backup", [show(1, title, imdb="tt0000002")])
+        self.write_frog({"following": [], "watchlist": []})
+        calls = []
+
+        def fetch(url, headers):
+            calls.append(url)
+            self.assertEqual(headers, {"User-Agent": "content-manager-migration"})
+            if url == self.AKAS:
+                if akas_error:
+                    raise akas_error
+                return akas
+            return {"id": 100, "name": name} if url == self.LOOKUP else None
+
+        code, _, err = self.run_tool(fetch=fetch)
+        self.assertEqual(code, 0, err)
+        linked = self.items()[title]["externalIDs"].get("tvmaze") == 100
+        unmatched = [i["detail"] for i in self.catalog()["issues"] if i["kind"] == "unmatched"]
+        self.assertEqual(unmatched, [] if linked else [
+            f"'{title}' isn't linked to TVmaze: TVmaze has '{name}' for it."])
+        return linked, calls
+
+    def test_whole_word_part_is_accepted_both_ways_without_akas(self):
+        for title, name in (("Daredevil", "Marvel's Daredevil"), ("Star Wars: Andor", "Andor"),
+                            ("Star Trek: The Original Series", "Star Trek"),
+                            ("Jeen-yuhs: A Trilogy", "jeen-yuhs")):
+            self.assertEqual(self.link(title, name), (True, [self.LOOKUP]), title)
+
+    def test_aka_is_accepted(self):
+        for aka in ("Money Heist", "Netflix's Money Heist"):
+            self.assertEqual(self.link("Money Heist", "La Casa de Papel", [{"name": "Otro"}, {"name": aka}]),
+                             (True, [self.LOOKUP, self.AKAS]), aka)
+
+    def test_part_of_a_word_is_not_enough(self):
+        for title, name in (("Monster", "Monsters Inc"), ("Monsters Inc", "Monster")):
+            self.assertEqual(self.link(title, name, [{"name": "Monsterland"}]),
+                             (False, [self.LOOKUP, self.AKAS]), title)
+
+    def test_missing_akas_or_a_failed_request_is_unmatched(self):
+        for akas, error in ((None, None), ([], None), (None, OSError("down"))):
+            self.assertEqual(self.link("Money Heist", "La Casa de Papel", akas, error),
+                             (False, [self.LOOKUP, self.AKAS]), error)
+
+
 class FetcherTests(unittest.TestCase):
     def setUp(self):
         self.convert = load()

@@ -309,7 +309,11 @@ def names_match(first, second):
     a, b = normalize(first), normalize(second)
     if not a or not b:
         return False
-    return a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
+    # One title inside the other, on word boundaries: "Andor" / "Star Wars: Andor". Only good enough
+    # because the show was already found by its id, never by title.
+    if f" {a} " in f" {b} " or f" {b} " in f" {a} ":
+        return True
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
 
 
 def apply_tvfrog(data, conversion):
@@ -464,7 +468,16 @@ def link_shows(conversion, token_file, fetch_json):
         for key, value in (("imdb", imdb), ("thetvdb", tvdb)):
             if value and not match:
                 match = get(f"{TVMAZE}/lookup/shows?{key}={urllib.parse.quote(str(value))}")
-        if match and names_match(match.get("name"), title):
+        accepted = bool(match) and names_match(match.get("name"), title)
+        if match and not accepted:
+            # TVmaze often names a show in its original language; its other names are a second call.
+            try:
+                akas = get(f"{TVMAZE}/shows/{match['id']}/akas") or []
+            except ConversionError as error:
+                print(error, file=sys.stderr)
+                akas = []
+            accepted = any(names_match(aka.get("name"), title) for aka in akas)
+        if accepted:
             ids["tvmaze"] = match["id"]
             if imdb:
                 ids["imdb"] = imdb
