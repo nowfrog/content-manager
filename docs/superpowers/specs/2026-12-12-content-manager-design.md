@@ -1,21 +1,21 @@
 # Content Manager — Design
 
-Data: 2026-12-12 · Stato: bozza da approvare · Lingua dell'app: **solo inglese**
+Data: 2026-12-12 · Stato: approvata il 2026-12-12, aggiornata il 2026-12-13 · Lingua dell'app: **solo inglese**
 
 ## 1. Cos'è e perché
 
-Content Manager è un'app iPhone per catalogare tutto ciò che Stefano ha letto, visto e giocato. Sostituisce quattro app:
+Content Manager è un'app iPhone per catalogare tutto ciò che l'utente ha letto, visto e giocato. Sostituisce quattro app:
 
 | App attuale | Sezioni che sostituisce |
 |---|---|
 | BookBuddy (Kimico) | Books, Comics, Mangas |
 | MovieBuddy (Kimico) | Movies, TV Shows |
 | Inventory: Game Collection (Moritz Scholz) | Videogames |
-| TVfrog Stefy Edition (web app) | episodi visti e calendario delle serie in corso |
+| TVfrog (web app) | episodi visti e calendario delle serie in corso |
 
-**Successo:** Stefano può cancellare le quattro app senza perdere niente, e da lì in poi usa solo Content Manager.
+**Successo:** l'utente può cancellare le quattro app senza perdere niente, e da lì in poi usa solo Content Manager.
 
-L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefono.
+L'utente è **uno solo**, su **un iPhone**. I dati restano sul telefono.
 
 ## 2. Obiettivi, non-obiettivi, anti-obiettivi
 
@@ -40,7 +40,7 @@ L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefon
 
 **Anti-obiettivi** (cose che renderebbero l'app sbagliata anche se funziona)
 - Compilare da sola, o proporre di compilare, attori, registi, autori, serie, lingua o qualsiasi altro campo oltre a titolo, anno e copertina.
-- Sovrascrivere qualcosa che Stefano ha modificato a mano, soprattutto titoli e copertine.
+- Sovrascrivere qualcosa che l'utente ha modificato a mano, soprattutto titoli e copertine.
 - Mostrare mese o giorno di uscita: si vede solo l'anno.
 - Qualsiasi testo in italiano nell'app.
 - Liste che si aprono lentamente, o chiamate API ripetute a ogni apertura di una schermata.
@@ -50,10 +50,10 @@ L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefon
 ## 3. Vincoli
 
 - **Sviluppo su Windows, senza Mac.** Compilazione, test e screenshot girano su GitHub Actions (runner macOS). La repository è pubblica: https://github.com/nowfrog/content-manager.
-- **IPA non firmato.** Stefano lo installa con **SideStore** e un Apple ID gratuito: la firma dura 7 giorni ma SideStore la rinnova da solo sul telefono; massimo 3 app attive. Le nuove versioni arrivano tramite una sorgente SideStore pubblicata dalla repo. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
+- **IPA non firmato.** L'utente lo installa con **Sideloadly** dal PC e un Apple ID gratuito: la firma dura 7 giorni e Sideloadly la rinnova da solo (rinnovo automatico, con il PC acceso e sulla stessa Wi-Fi dell'iPhone); massimo 3 app attive. La sorgente SideStore resta pubblicata dalla repo ma è facoltativa. iCloud e notifiche push non sono disponibili; le notifiche locali sì.
 - **La repository pubblica non contiene mai** backup, il catalogo convertito, copertine personali o chiavi API.
-- Durante lo sviluppo uso le chiavi personali di Stefano **solo in locale**, in un file fuori dalla repository, per vedere le risposte reali dei server.
-- iOS minimo: **26** (deciso il 2026-12-12; Stefano ha iOS 27.0.1). Si compila con l'Xcode più recente (SDK iOS 27) e si usa lo stile Liquid Glass di iOS 26, come negli screenshot di riferimento.
+- Durante lo sviluppo uso le chiavi personali dell'utente **solo in locale**, in un file fuori dalla repository, per vedere le risposte reali dei server.
+- iOS minimo: **26** (deciso il 2026-12-12; l'iPhone dell'utente ha iOS 27.0.1). Si compila con l'Xcode più recente (SDK iOS 27) e si usa lo stile Liquid Glass di iOS 26, come negli screenshot di riferimento.
 
 ## 4. Approcci considerati
 
@@ -63,7 +63,7 @@ L'utente è **uno solo** (Stefano), su **un iPhone**. I dati restano sul telefon
 | B | Flutter | Posso eseguirla anche su Windows. | Aspetto meno nativo. Background e scanner passano per plugin meno affidabili. |
 | C | Web app (come TVfrog) | Semplice. | Non produce un IPA vero, niente aggiornamenti in background. Scartata. |
 
-Stefano e Andrea hanno scelto **A**.
+La scelta è **A**.
 
 ## 5. Funzioni
 
@@ -82,13 +82,13 @@ Campi comuni a tutti gli elementi: **Title**, **Year** e **Cover**, tutti sempre
 
 **Year** contiene un anno (es. 2027) oppure **TBA**, che vuol dire "anno non ancora annunciato". TBA è solo un valore dell'anno, mai uno stato. Per le serie l'anno è quello del primo episodio. Mese e giorno non si salvano e non si mostrano. Le date esatte degli episodi esistono solo dentro l'app, per il calendario.
 
-**Stato delle serie TV** (scelta mia): lo stato è **salvato**, non ricalcolato di continuo, e lo decide Stefano. L'app lo cambia da sola solo in due casi, entrambi provocati da un gesto di Stefano:
+**Stato delle serie TV** (scelta mia): lo stato è **salvato**, non ricalcolato di continuo, e lo decide l'utente. L'app lo cambia da sola solo in due casi, entrambi provocati da un gesto dell'utente:
 - spunta il primo episodio di una serie **Didn't Watch** → diventa **Watching**;
 - spunta l'ultimo episodio uscito di una serie **conclusa** → diventa **Watched**.
 
 Gli aggiornamenti in background **non cambiano mai lo stato** di una serie.
 
-Quando Stefano imposta lo stato a mano:
+Quando l'utente imposta lo stato a mano:
 - **Watched** → l'app segna come visti tutti gli episodi già usciti;
 - **Didn't Watch** → chiede se togliere anche le spunte agli episodi;
 - **Watching** → le spunte restano come sono.
@@ -96,6 +96,7 @@ Quando Stefano imposta lo stato a mano:
 ### 5.2 Navigazione (scelta mia, sul modello di BookBuddy e MovieBuddy)
 
 - **Home:** elenco delle 6 sezioni, ognuna con il numero di elementi, più l'ingresso a **Settings**. In alto c'è una ricerca in tutto il catalogo.
+  - Segue le linee guida grafiche Apple (HIG) di iOS 26/27: spaziature e stili di sistema.
 - **Sezione:** griglia di copertine come negli screenshot. Si può ordinare per titolo, anno o data di aggiunta. I filtri sono per stato, anno e per i campi a mano della sezione, ciascuno con il conteggio (come "Directors", "Author" e "Date Published" negli screenshot). Il pulsante **+** apre l'aggiunta.
   - Gli elementi senza copertina appaiono come riquadro grigio con titolo e autore, come in BookBuddy.
 - **TV Shows** ha in più due viste, sul modello di TVfrog. Entrambe mostrano **solo le serie in stato Watching**: è lo stato Watching a fare da "Following". Le serie Didn't Watch e Watched non compaiono.
@@ -109,25 +110,26 @@ Quando Stefano imposta lo stato a mano:
 
 1. **+** apre la ricerca online della sezione, oppure la scansione ISBN (Books, Comics, Mangas), oppure **"Add manually"**.
 2. Dalla ricerca arrivano **solo titolo, anno e copertina**. Per i giochi arriva anche l'elenco delle piattaforme, che però serve solo per la scelta. Sotto i risultati non compaiono altri dati da importare.
-3. Stefano può modificare titolo e anno prima di salvare.
+3. L'utente può modificare titolo e anno prima di salvare.
 4. **Videogames:**
    - dopo la scelta del gioco compaiono come pulsanti **le piattaforme su cui è uscito**, più **"Other…"** con l'elenco completo. Una scheda ha una sola piattaforma; se lo stesso gioco è su due console, si aggiunge due volte;
    - poi si sceglie la **regione**. Se IGDB ha il **titolo ufficiale** per quella regione, il titolo diventa quello. Esempio: *Another Code: Two Memories* + NTSC → *Trace Memory*. Per JAPAN si usa sempre la traslitterazione in caratteri latini (rōmaji, es. *Gyakuten Kenji 2*), mai kana o kanji. Le traduzioni dei fan non si usano mai;
    - se il titolo regionale non c'è, compare un avviso: *"No official title found for region JAPAN — kept '…'. Tap to edit."*;
    - se il gioco non è ancora uscito, lo stato proposto è **Upcoming** con l'anno annunciato oppure TBA; altrimenti è **Backlog**.
 5. **TV Shows:** al salvataggio l'app scarica anche l'elenco completo degli episodi.
-6. Duplicati: se esiste già un elemento con lo stesso collegamento online (per i giochi anche con la stessa piattaforma), l'app avvisa e chiede se aggiungerlo lo stesso. Questa è una scelta mia.
+6. **Titoli** (decisione del 2026-12-13): *Books, Comics e Mangas* tengono **esattamente il titolo che restituisce la fonte ISBN**, in qualunque lingua; *Movies e TV Shows* usano il **titolo internazionale (inglese) di TMDB**; *Videogames*: JAPAN → titolo ufficiale in **rōmaji** soltanto, PAL/NTSC → titolo ufficiale regionale (invariato). L'aggiunta manuale è sempre possibile in ogni sezione.
+7. Duplicati: se esiste già un elemento con lo stesso collegamento online (per i giochi anche con la stessa piattaforma), l'app avvisa e chiede se aggiungerlo lo stesso. Questa è una scelta mia.
 
 ### 5.4 Fonti online
 
 | Sezione | Fonte | Chiave |
 |---|---|---|
-| Movies | TMDB | sì (token personale di Stefano) |
+| Movies | TMDB | sì (token personale dell'utente) |
 | TV Shows: ricerca e copertine | TMDB | sì |
 | TV Shows: episodi e aggiornamenti | **TVmaze** (la stessa di TVfrog) | no |
 | Videogames | IGDB (Twitch) | sì (Client ID + Secret) |
-| Comics | Comic Vine | sì |
-| Mangas | AniList | no |
+| Comics | Open Library, con Google Books come riserva (ISBN o titolo) | no |
+| Mangas | Open Library, con Google Books come riserva (ISBN o titolo) | no |
 | Books e ISBN | Open Library, con Google Books come riserva | no |
 
 - Le chiavi si inseriscono in **Settings** e vengono salvate nel Keychain. Non sono mai nel codice né nell'IPA.
@@ -195,7 +197,7 @@ Uno script di conversione, che scrivo io e che sta nella repo in `tools/migratio
 - **Verifica "niente perso":** lo script stampa i conteggi per sezione e per stato, prima e dopo la conversione (233 BookBuddy, 1.336 MovieBuddy, 525 Inventory), e il numero di copertine. I conteggi devono coincidere.
 - **Giochi Upcoming** (12): vengono collegati a IGDB, così si aggiornano da soli.
 - Gli elementi inseriti a mano nelle vecchie app vengono importati così come sono, anche quelli con solo il titolo.
-- **Niente collegamenti tirati a indovinare:** quello che non si collega con certezza finisce in un elenco "Unmatched" mostrato in Issues, e lo controlla Stefano.
+- **Niente collegamenti tirati a indovinare:** quello che non si collega con certezza finisce in un elenco "Unmatched" mostrato in Issues, e lo controlla l'utente.
 - Il titolo rovinato "Pok�mon" viene corretto prendendo il valore dal database SQLite.
 
 ## 6. Architettura (decisa)
@@ -214,15 +216,15 @@ Uno script di conversione, che scrivo io e che sta nella repo in `tools/migratio
 
 ## 7. Fasi (ognuna termina con test, revisione, screenshot e un IPA)
 
-1. **Fondamenta:** progetto, CI, IPA installabile, Home con le 6 sezioni vuote, Settings. Serve a verificare che l'installazione con SideStore funzioni.
+1. **Fondamenta:** progetto, CI, IPA installabile, Home con le 6 sezioni vuote, Settings. Serve a verificare che l'installazione con Sideloadly funzioni.
 2. **Catalogo locale:** modello dati, griglia, scheda, aggiunta e modifica manuale, stati, filtri, ordinamento, cambio copertina da Galleria o File.
-3. **Import, export e migrazione:** formato `.zip`, script di conversione, import dei dati reali di Stefano.
+3. **Import, export e migrazione:** formato `.zip`, script di conversione, import dei dati reali dell'utente.
 4. **TV Shows come TVfrog:** episodi, ✓ per episodio e stagione, Watchlist, Upcoming, stato calcolato.
 5. **Ricerca online:** tutte le fonti, scanner ISBN, piattaforma e regione dei giochi con titolo regionale, copertine alternative, avvisi.
 6. **Aggiornamenti automatici:** background refresh, TVmaze updates, giochi Upcoming, banner e notifiche.
 7. **Rifinitura e caccia ai bug finale:** prestazioni con oltre 2.000 elementi, casi limite, revisione completa.
 
-Si passa alla fase successiva solo dopo l'ok di Stefano sull'IPA.
+Si passa alla fase successiva solo dopo l'ok dell'utente sull'IPA.
 
 ## 8. Lasciato al builder
 

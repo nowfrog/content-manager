@@ -14,8 +14,12 @@ for rt, devs in data.items():
     for d in devs:
         n = d["name"]
         if not n.startswith("iPhone") or not d.get("isAvailable", True): continue
-        pref = 0 if re.search(r"Pro|Plus|Max|Air|mini|[0-9]e\b", n) else 1
-        key = (v, pref, n)
+        # A numbered base model ("iPhone 17") first, then its Pro. Other shapes (foldables,
+        # Air, e) lay the app out differently from the phones it is designed for.
+        base = re.fullmatch(r"iPhone (\d+)", n)
+        pro = re.fullmatch(r"iPhone (\d+) Pro", n)
+        m = base or pro
+        key = (v, 2 if base else 1 if pro else 0, int(m.group(1)) if m else 0, n)
         if best is None or key > best[0]: best = (key, d["udid"])
 if best is None:
     sys.exit("No available iPhone simulator")

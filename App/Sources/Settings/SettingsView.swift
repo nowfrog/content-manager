@@ -55,8 +55,9 @@ struct SettingsView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .sheet(item: $editing) { key in
             KeyEditorSheet(key: key)
         }
