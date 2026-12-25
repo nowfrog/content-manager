@@ -60,6 +60,25 @@ struct CatalogSortTests {
         #expect(CatalogSort.dateAdded.sorted(items, ascending: true).map(\.title) == ["Oldest", "Middle", "Newest"])
     }
 
+    @Test(arguments: CatalogSort.allCases, [true, false])
+    func equalKeysComeOutInTheSameOrderForAnyInput(sort: CatalogSort, ascending: Bool) {
+        let items = ["Beta", "alpha", "Gamma", "Same", "Same", "Same"].map { item($0, year: .year(2000)) }
+        let expected = sort.sorted(items, ascending: ascending).map(\.id)
+        #expect(sort.sorted(items.reversed(), ascending: ascending).map(\.id) == expected)
+        for _ in 0..<20 {
+            #expect(sort.sorted(items.shuffled(), ascending: ascending).map(\.id) == expected)
+        }
+    }
+
+    /// Items added at the same moment run by title, then `id`, in both directions.
+    @Test(arguments: [true, false])
+    func equalDatesAreOrderedByTitleThenID(ascending: Bool) {
+        let items = ["Same", "beta", "Same", "Alpha"].map { item($0, added: 100) }
+        let sorted = CatalogSort.dateAdded.sorted(items, ascending: ascending)
+        #expect(sorted.map(\.title) == ["Alpha", "beta", "Same", "Same"])
+        #expect(sorted[2].id.uuidString < sorted[3].id.uuidString)
+    }
+
     @Test func coverSubtitleIsTheSectionsCreatorField() {
         let book = item("Book")
         book.authors = ["First Author", "Second Author"]
