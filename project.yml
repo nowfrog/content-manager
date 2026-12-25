@@ -30,7 +30,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Content Manager
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
-        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        # Holds what has no INFOPLIST_KEY_ setting: UIFileSharingEnabled.
+        INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         DEVELOPMENT_LANGUAGE: en
