@@ -8,12 +8,18 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: 0.9.19
 targets:
   ContentManager:
     type: application
     platform: iOS
     sources:
       - App
+    dependencies:
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager
@@ -34,6 +40,7 @@ targets:
       - Tests/Unit
     dependencies:
       - target: ContentManager
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nowfrog.contentmanager.tests
