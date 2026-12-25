@@ -48,6 +48,9 @@ struct SettingsView: View {
             Section("Catalog") {
                 ImportView()
             }
+            Section {
+                IssuesRow()
+            }
             Section("About") {
                 HStack {
                     Text("Version")
