@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 
 enum ImportMode {
@@ -19,14 +20,18 @@ struct ImportSummary: Equatable {
 
 extension ImportSummary {
     /// The heading of the result.
-    var title: String { "Imported \(added) items" }
+    var title: String { "Imported \(Self.count(added, "item"))" }
 
     /// What else there is to say; empty when everything was added.
     var message: String {
         var lines: [String] = []
-        if duplicatesSkipped > 0 { lines.append("\(duplicatesSkipped) duplicates skipped") }
-        if issues > 0 { lines.append("\(issues) issues — see Settings › Issues") }
+        if duplicatesSkipped > 0 { lines.append("\(Self.count(duplicatesSkipped, "duplicate")) skipped") }
+        if issues > 0 { lines.append("\(Self.count(issues, "issue")) — see Settings › Issues") }
         return lines.joined(separator: "\n")
+    }
+
+    private static func count(_ number: Int, _ noun: String) -> String {
+        "\(number) \(noun)\(number == 1 ? "" : "s")"
     }
 }
 
@@ -43,6 +48,7 @@ struct CoverImportError: LocalizedError {
 /// Adds an export's items to the catalog: all of them, or nothing if anything fails.
 @MainActor
 final class CatalogImporter {
+    private static let logger = Logger(subsystem: "com.nowfrog.contentmanager", category: "transfer")
     private let context: ModelContext
     private let coverStore: CoverStore
     private let save: (ModelContext) throws -> Void
@@ -69,12 +75,15 @@ final class CatalogImporter {
             // One cover at a time: a whole catalog of them would not fit in memory.
             let withCover = items.compactMap { item in item.coverPath.map { (item: item, path: $0) } }
             for (index, (item, path)) in withCover.enumerated() {
-                let data = try reader.coverData(at: path)
                 do {
-                    covers[item.id] = try await encode(data)
+                    covers[item.id] = try await encode(reader.coverData(at: path))
                 } catch CoverError.notAnImage {
+                    Self.logger.error("Not an image, the cover of: \(item.title)")
                     issues.append(ArchivedIssue(kind: "import", title: item.title,
                                                 detail: "Couldn't use the cover of '\(item.title)'."))
+                } catch {
+                    Self.logger.error("Could not import the cover of: \(item.title)")
+                    throw CoverImportError(title: item.title, underlying: error)
                 }
                 progress(Double(index + 1) / Double(withCover.count))
             }
@@ -107,6 +116,7 @@ final class CatalogImporter {
             }
             try save(context)
         } catch {
+            Self.logger.error("Import failed: \(String(describing: error), privacy: .public)")
             context.rollback()
             covers.values.forEach { ItemDraft.deleteCover($0, in: coverStore) }
             throw error
