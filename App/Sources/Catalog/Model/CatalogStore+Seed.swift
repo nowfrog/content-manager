@@ -7,9 +7,9 @@ extension CatalogStore {
     /// Deterministic sample data for previews and UI tests (no randomness, no covers).
     ///
     /// Per-section counts created (UI tests rely on them):
-    ///   books 8, comics 7, mangas 9, movies 8, tvShows 8, videogames 10  (total 50)
+    ///   books 8, comics 7, mangas 9, movies 8, tvShows 9, videogames 10  (total 51)
     /// Per-status counts:
-    ///   unread 7, beingRead 5, read 12, didntWatch 6, watching 3, watched 7,
+    ///   unread 7, beingRead 5, read 12, didntWatch 7, watching 3, watched 7,
     ///   upcoming 3, backlog 3, playing 2, played 2
     /// Authors "Akira Toriyama", "akira toriyama " and "AKIRA TORIYAMA" appear in mangas.
     @MainActor
@@ -76,13 +76,14 @@ extension CatalogStore {
         add(.movies, "Avengers: Secret Wars", .tba, .didntWatch)
         add(.movies, "Home Video Compilation", ItemYear.none, .didntWatch)
 
-        // TV shows (8): didntWatch 3, watching 3, watched 2
+        // TV shows (9): didntWatch 4, watching 3, watched 2
         add(.tvShows, "Breaking Bad", .year(2008), .watched, directors: ["Vince Gilligan"], actors: ["Bryan Cranston"])
         add(.tvShows, "The Wire", .year(2002), .watched, actors: ["Dominic West"])
         add(.tvShows, "Severance", .year(2022), .watching, actors: ["Adam Scott"])
         add(.tvShows, "Andor", .year(2022), .watching, actors: ["Diego Luna"])
         add(.tvShows, "Dark", .year(2017), .watching, actors: ["Louis Hofmann"])
         add(.tvShows, "The Last of Us", .year(2023), .didntWatch, actors: ["Pedro Pascal"])
+        add(.tvShows, "Paper Lantern Harbor", .year(2026), .didntWatch)
         add(.tvShows, "Winds of Winter Series", .tba, .didntWatch)
         add(.tvShows, "Local Documentary", ItemYear.none, .didntWatch)
 

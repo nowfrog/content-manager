@@ -59,7 +59,7 @@ struct SectionView: View {
                 FiltersView(section: section, items: byDateAdded(searchedItems), filter: $filter)
             }
             .sheet(isPresented: $showsEditor) {
-                ItemEditorView(mode: .add(section))
+                ItemEditorView(mode: .add(section, status: scope.presetStatus))
             }
     }
 
@@ -76,11 +76,19 @@ struct SectionView: View {
                 ForEach(FilterDimension.all(for: section), id: \.self) { dimension in
                     if let selection = filter.selections[dimension] {
                         let text = "\(dimension.title): \(selection.display)"
+                        let status = dimension == .status ? ItemStatus(rawValue: selection.key) : nil
                         Button {
                             filter.selections[dimension] = nil
                         } label: {
-                            Label(text, systemImage: "xmark")
-                                .labelStyle(TrailingIconLabelStyle())
+                            Label {
+                                HStack(spacing: 6) {
+                                    if let status { StatusDot(status: status) }
+                                    Text(text)
+                                }
+                            } icon: {
+                                Image(systemName: "xmark")
+                            }
+                            .labelStyle(TrailingIconLabelStyle())
                         }
                         .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
@@ -168,7 +176,9 @@ private struct SectionResults: View, @MainActor Equatable {
             } else {
                 ContentUnavailableView("No Items",
                                        systemImage: scope.primary.systemImage,
-                                       description: Text("Nothing is marked \(scope.title)."))
+                                       description: Text(scope.presetStatus == nil
+                                           ? "Nothing is listed under \(scope.title)."
+                                           : "Nothing is marked \(scope.title)."))
             }
         }
         .accessibilityIdentifier("section.empty")

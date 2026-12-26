@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// A section's own page: the way into all of its items, or those with one status.
-/// Its rows push a `CatalogScope`; the Library's stack declares the grid they lead to.
+/// A section's own page: the way into all of its items, those with one status, or one value of
+/// a filter. Its rows push values; the Library's stack declares the screens they lead to.
 struct SectionHomeView: View {
     let section: CatalogSection
 
@@ -26,7 +26,7 @@ struct SectionHomeView: View {
     }
 }
 
-/// The rows of a section page, each with the number of items it leads to.
+/// The rows of a section page: the statuses with the number of items they lead to, then the filters.
 private struct SectionHomeList: View {
     let section: CatalogSection
 
@@ -50,6 +50,13 @@ private struct SectionHomeList: View {
                         count: counts[status, default: 0],
                         scope: CatalogScope(section: section, status: status))
                         .accessibilityIdentifier("sectionhome.status.\(status.rawValue)")
+                }
+            }
+            Section("Filters") {
+                ForEach(section.browseDimensions, id: \.self) { dimension in
+                    NavigationLink(section.browseTitle(for: dimension),
+                                   value: FilterBrowse(section: section, dimension: dimension))
+                        .accessibilityIdentifier("sectionhome.filter.\(dimension.id)")
                 }
             }
         }

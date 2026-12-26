@@ -20,7 +20,7 @@ struct FiltersView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { closeButton }
             .navigationDestination(for: FilterDimension.self) { dimension in
-                FilterValuesView(dimension: dimension, values: values(for: dimension)) { value in
+                FilterPickList(dimension: dimension, values: values(for: dimension)) { value in
                     filter.select(value, for: dimension)
                     dismiss()
                 }
@@ -47,7 +47,7 @@ struct FiltersView: View {
     }
 }
 
-private struct FilterValuesView: View {
+private struct FilterPickList: View {
     let dimension: FilterDimension
     let values: [FilterValue]
     let pick: (FilterValue) -> Void

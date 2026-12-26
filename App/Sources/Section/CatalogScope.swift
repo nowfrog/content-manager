@@ -28,6 +28,11 @@ struct CatalogScope: Hashable {
                   preset: CatalogFilter.Selection(key: status.rawValue, display: status.title))
     }
 
+    /// The status every item of the grid has, when it was opened by one.
+    var presetStatus: ItemStatus? {
+        presetDimension == .status ? preset.flatMap { ItemStatus(rawValue: $0.key) } : nil
+    }
+
     func matches(_ item: CatalogItem) -> Bool {
         sections.contains(item.section) && !presetFilter.apply([item]).isEmpty
     }

@@ -33,8 +33,10 @@ struct ItemDraft: Equatable {
         set { chosenStatus = newValue }
     }
 
-    init(section: CatalogSection) {
+    /// A `status` given here counts as picked.
+    init(section: CatalogSection, status: ItemStatus? = nil) {
         self.section = section
+        chosenStatus = status
     }
 
     init(item: CatalogItem) {

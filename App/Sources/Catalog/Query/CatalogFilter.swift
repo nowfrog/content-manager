@@ -26,6 +26,38 @@ enum FilterDimension: Hashable {
     }
 }
 
+extension CatalogSection {
+    /// The filters offered on the section's page, in order.
+    var browseDimensions: [FilterDimension] {
+        switch self {
+        case .books, .comics, .mangas: [.field(.series), .field(.authors), .field(.language), .year]
+        case .movies, .tvShows: [.field(.directors), .field(.actors), .year]
+        case .videogames: [.field(.platform), .year]
+        }
+    }
+
+    /// The sections those filters count and show together: Movies and TV Shows share theirs.
+    var browseSections: [CatalogSection] {
+        switch self {
+        case .movies, .tvShows: [.movies, .tvShows]
+        case .books, .comics, .mangas, .videogames: [self]
+        }
+    }
+
+    /// The name of a filter on the section's page.
+    func browseTitle(for dimension: FilterDimension) -> String {
+        switch dimension {
+        case .year:
+            switch self {
+            case .books, .comics, .mangas: "Date Published"
+            case .movies, .tvShows, .videogames: "Release Date"
+            }
+        case .field(.authors): "Author"
+        case .status, .field: dimension.title
+        }
+    }
+}
+
 /// One value of a dimension and the number of items that have it.
 struct FilterValue: Hashable {
     /// Normalized form, shared by every spelling of the value. Empty for "Unassigned".

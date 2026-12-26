@@ -26,6 +26,9 @@ struct LibraryView: View {
         .navigationDestination(for: CatalogSection.self) { section in
             SectionHomeView(section: section)
         }
+        .navigationDestination(for: FilterBrowse.self) { browse in
+            FilterValuesView(section: browse.section, dimension: browse.dimension)
+        }
         .navigationDestination(for: CatalogScope.self) { scope in
             SectionView(scope: scope)
         }

@@ -4,7 +4,8 @@ import SwiftUI
 /// The sheet that adds an item to a section or edits one.
 struct ItemEditorView: View {
     enum Mode {
-        case add(CatalogSection)
+        /// With a `status`, the form starts with it instead of the section's default.
+        case add(CatalogSection, status: ItemStatus? = nil)
         case edit(CatalogItem)
     }
 
@@ -27,9 +28,9 @@ struct ItemEditorView: View {
     init(mode: Mode) {
         self.mode = mode
         switch mode {
-        case .add(let section):
+        case .add(let section, let status):
             self.section = section
-            original = ItemDraft(section: section)
+            original = ItemDraft(section: section, status: status)
         case .edit(let item):
             section = item.section
             original = ItemDraft(item: item)
@@ -272,7 +273,7 @@ struct ItemEditorView: View {
             defer { isSaving = false }
             do {
                 switch mode {
-                case .add(let section):
+                case .add(let section, _):
                     try await insert(into: section)
                 case .edit(let item):
                     try await draft.apply(to: item, coverStore: .shared)
