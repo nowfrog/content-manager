@@ -12,6 +12,7 @@ struct ImportView: View {
     @State private var failure: String?
     @State private var replaced = false
     @Environment(\.catalogReplaced) private var catalogReplaced
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         Button("Import", systemImage: "square.and.arrow.down") { start() }
@@ -19,8 +20,8 @@ struct ImportView: View {
             .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { open($0) }
             .confirmationDialog("Import", isPresented: $choosing, titleVisibility: .visible,
                                 presenting: picked) { archive in
-                Button("Replace Catalog", role: .destructive) { job = ImportJob(archive: archive, mode: .replace) }
-                Button("Merge") { job = ImportJob(archive: archive, mode: .merge) }
+                Button("Replace Catalog", role: .destructive) { run(archive, mode: .replace) }
+                Button("Merge") { run(archive, mode: .merge) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text("This deletes every item now in the catalog and replaces it with the file's contents.")
@@ -49,6 +50,10 @@ struct ImportView: View {
         }
         #endif
         picking = true
+    }
+
+    private func run(_ archive: PickedArchive, mode: ImportMode) {
+        job = ImportJob(archive: archive, mode: mode, container: modelContext.container)
     }
 
     /// Reads the file at once, so that one that cannot be imported is refused before any question.
@@ -84,59 +89,62 @@ private final class PickedArchive {
     }
 }
 
+/// One import and the file it reads. The runner lives here, not in the progress screen's state,
+/// so that rebuilding the screen cannot start a second import.
+@MainActor
 private struct ImportJob: Identifiable {
     let id = UUID()
     let archive: PickedArchive
     let mode: ImportMode
+    let runner: ImportRunner
+
+    init(archive: PickedArchive, mode: ImportMode, container: ModelContainer) {
+        self.archive = archive
+        self.mode = mode
+        runner = ImportRunner(reader: archive.reader, mode: mode) {
+            // A context of its own: a failed import rolls back nothing but itself.
+            CatalogImporter(context: ModelContext(container), coverStore: .shared)
+        }
+    }
 }
 
-/// Runs an import, covering the app so that nothing changes under it, and reports how it went.
+/// Follows an import, covering the app so that nothing changes under it, and reports how it went.
 private struct ImportProgressView: View {
     let job: ImportJob
     /// Called when the catalog has been replaced.
     let onReplace: () -> Void
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @State private var fraction = 0.0
-    @State private var started = false
-    @State private var outcome: Outcome?
-    @State private var longJob = LongJob()
 
     private struct Outcome {
         let title: String
         let message: String
     }
 
+    private var outcome: Outcome? {
+        switch job.runner.result {
+        case .success(let summary): Outcome(title: summary.title, message: summary.message)
+        case .failure(let error): Outcome(title: "Import Failed", message: error.localizedDescription)
+        case nil: nil
+        }
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            ProgressView(value: fraction) { Text("Importing…") }
-            Text("\(Int(fraction * 100))%")
+            ProgressView(value: job.runner.fraction) { Text("Importing…") }
+            Text("\(Int(job.runner.fraction * 100))%")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("import.progress")
         }
         .padding(40)
-        .task { await run() }
-        .onDisappear { longJob.end() }
+        .task { job.runner.start() }
+        // `initial`: the import may have ended while this screen was being rebuilt.
+        .onChange(of: job.runner.result != nil, initial: true) {
+            if job.mode == .replace, case .success = job.runner.result { onReplace() }
+        }
         .alert(outcome?.title ?? "", isPresented: Binding(get: { outcome != nil }, set: { _ in }),
                presenting: outcome) { _ in
             Button("OK") { dismiss() }
         } message: { Text($0.message) }
-    }
-
-    private func run() async {
-        guard !started else { return }
-        started = true
-        longJob.begin(inBackground: true)
-        defer { longJob.end() }
-        // A context of its own: a failed import rolls back nothing but itself.
-        let importer = CatalogImporter(context: ModelContext(modelContext.container), coverStore: .shared)
-        do {
-            let summary = try await importer.run(job.archive.reader, mode: job.mode) { fraction = $0 }
-            if job.mode == .replace { onReplace() }
-            outcome = Outcome(title: summary.title, message: summary.message)
-        } catch {
-            outcome = Outcome(title: "Import Failed", message: error.localizedDescription)
-        }
     }
 }
