@@ -217,17 +217,6 @@ private struct SectionResults: View, @MainActor Equatable {
     }
 }
 
-/// An item's cover in the grid. A view of its own, so that it follows the item's changes.
-private struct GridCover: View {
-    let item: CatalogItem
-
-    var body: some View {
-        CoverImage(fileName: item.coverFileName, title: item.title,
-                   subtitle: item.coverSubtitle, thumbnail: true)
-            .clipShape(.rect(cornerRadius: 8, style: .continuous))
-    }
-}
-
 /// Title first, icon after: the removal mark of an active filter.
 private struct TrailingIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
