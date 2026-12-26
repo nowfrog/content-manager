@@ -20,14 +20,21 @@ struct LibraryView: View {
         }
         .navigationTitle("Content")
         .navigationBarTitleDisplayMode(.large)
+        // Every destination of the Library's stack is declared here, at its root, which has no
+        // query. A link that builds its screen itself, from a section page that has one, hangs the
+        // app; a destination declared on a pushed screen does not keep the grid up.
+        .navigationDestination(for: CatalogSection.self) { section in
+            SectionHomeView(section: section)
+        }
+        .navigationDestination(for: CatalogScope.self) { scope in
+            SectionView(scope: scope)
+        }
     }
 
     private func column(_ sections: [CatalogSection]) -> some View {
         VStack(spacing: spacing) {
             ForEach(sections) { section in
-                NavigationLink {
-                    SectionHomeView(section: section)
-                } label: {
+                NavigationLink(value: section) {
                     SectionTile(section: section)
                 }
                 .buttonStyle(TilePressStyle())

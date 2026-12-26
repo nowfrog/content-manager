@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// A section's own page: the way into all of its items, or those with one status.
+/// Its rows push a `CatalogScope`; the Library's stack declares the grid they lead to.
 struct SectionHomeView: View {
     let section: CatalogSection
 
@@ -11,11 +12,6 @@ struct SectionHomeView: View {
         SectionHomeList(section: section)
             .navigationTitle(section.title)
             .navigationBarTitleDisplayMode(.large)
-            // Declared here, by a view without a query: a link that builds the grid itself, from
-            // a view that has one, keeps the two queries updating each other and hangs the app.
-            .navigationDestination(for: CatalogScope.self) { scope in
-                SectionView(scope: scope)
-            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add to \(section.title)", systemImage: "plus") {
