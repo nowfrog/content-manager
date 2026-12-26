@@ -77,6 +77,20 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor
+    func testEveryTilePushesItsSectionPage() {
+        let app = launch()
+        for (id, label) in zip(ids, labels) {
+            let t = tile(id, in: app)
+            XCTAssertTrue(t.waitForExistence(timeout: 15), "tile \(id) missing")
+            t.tap()
+            let bar = app.navigationBars[label]
+            XCTAssertTrue(bar.waitForExistence(timeout: 15), "tile \(id) did not push its section page")
+            bar.buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Content"].waitForExistence(timeout: 15))
+        }
+    }
+
+    @MainActor
     func testSearchTabFindsItemInAnySection() {
         let app = launch(seed: true)
         let searchTab = tab("Search", in: app)

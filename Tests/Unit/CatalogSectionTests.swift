@@ -13,8 +13,10 @@ import UIKit
 
 @Test func everyTileSymbolExistsInSFSymbols() {
     for s in CatalogSection.allCases {
-        #expect(UIImage(systemName: s.tileSymbol) != nil, "missing tile symbol \(s.tileSymbol)")
-        #expect(UIImage(systemName: s.tileBadgeSymbol) != nil, "missing badge symbol \(s.tileBadgeSymbol)")
+        let art = SectionArt.art(for: s)
+        for name in [art.backdrop, art.hero, art.accent] {
+            #expect(UIImage(systemName: name) != nil, "missing tile symbol \(name)")
+        }
     }
 }
 
