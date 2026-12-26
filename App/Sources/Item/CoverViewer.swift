@@ -113,6 +113,9 @@ private final class ZoomingScrollView: UIScrollView {
         super.init(frame: .zero)
         maximumZoomScale = 4
         contentInsetAdjustmentBehavior = .never
+        // The cover is not to be blurred or dimmed under the status bar.
+        topEdgeEffect.isHidden = true
+        bottomEdgeEffect.isHidden = true
         showsVerticalScrollIndicator = false
         showsHorizontalScrollIndicator = false
         imageView.isAccessibilityElement = true
