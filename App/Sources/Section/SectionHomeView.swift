@@ -5,8 +5,36 @@ import SwiftUI
 struct SectionHomeView: View {
     let section: CatalogSection
 
-    @Query private var items: [CatalogItem]
     @State private var showsEditor = false
+
+    var body: some View {
+        SectionHomeList(section: section)
+            .navigationTitle(section.title)
+            .navigationBarTitleDisplayMode(.large)
+            // Declared here, by a view without a query: a link that builds the grid itself, from
+            // a view that has one, keeps the two queries updating each other and hangs the app.
+            .navigationDestination(for: CatalogScope.self) { scope in
+                SectionView(scope: scope)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Add to \(section.title)", systemImage: "plus") {
+                        showsEditor = true
+                    }
+                    .accessibilityIdentifier("section.add")
+                }
+            }
+            .sheet(isPresented: $showsEditor) {
+                ItemEditorView(mode: .add(section))
+            }
+    }
+}
+
+/// The rows of a section page, each with the number of items it leads to.
+private struct SectionHomeList: View {
+    let section: CatalogSection
+
+    @Query private var items: [CatalogItem]
 
     init(section: CatalogSection) {
         self.section = section
@@ -30,26 +58,11 @@ struct SectionHomeView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(section.title)
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Add to \(section.title)", systemImage: "plus") {
-                    showsEditor = true
-                }
-                .accessibilityIdentifier("section.add")
-            }
-        }
-        .sheet(isPresented: $showsEditor) {
-            ItemEditorView(mode: .add(section))
-        }
     }
 
     private func row(_ title: String, systemImage: String, tint: Color, count: Int,
                      scope: CatalogScope) -> some View {
-        NavigationLink {
-            SectionView(scope: scope)
-        } label: {
+        NavigationLink(value: scope) {
             LabeledContent {
                 Text(count, format: .number)
             } label: {
