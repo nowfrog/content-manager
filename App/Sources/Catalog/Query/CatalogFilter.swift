@@ -32,6 +32,11 @@ struct FilterValue: Hashable {
     let key: String
     let display: String
     let count: Int
+
+    /// The status a value of the status dimension stands for, nil in any other dimension.
+    func status(in dimension: FilterDimension) -> ItemStatus? {
+        dimension == .status ? ItemStatus(rawValue: key) : nil
+    }
 }
 
 /// The values picked per dimension. An item must match all of them.
@@ -40,7 +45,7 @@ struct CatalogFilter: Equatable {
 
     /// A picked value: its normalized key, and the text it was picked as, which stays
     /// readable after the last item with it is edited away.
-    struct Selection: Equatable {
+    struct Selection: Hashable {
         let key: String
         let display: String
     }

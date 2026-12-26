@@ -198,25 +198,37 @@ struct ItemEditorView: View {
         }
     }
 
-    @ViewBuilder
+    /// Rows rather than a picker: a segmented or menu picker cannot show each status's color.
     private var statusSection: some View {
-        let picker = Picker("Status", selection: $draft.status) {
+        Section("Status") {
             ForEach(section.statuses, id: \.self) { status in
-                Text(status.title).tag(status)
+                statusRow(status)
             }
         }
-        .accessibilityIdentifier("editor.status")
+    }
 
-        if section.statuses.count <= 3 {
-            Section("Status") {
-                picker.pickerStyle(.segmented).labelsHidden()
-            }
-        } else {
-            // The menu row names itself, so no header.
-            Section {
-                picker.pickerStyle(.menu)
+    private func statusRow(_ status: ItemStatus) -> some View {
+        let isSelected = draft.status == status
+        return Button {
+            // Tapping the shown default must not count as picking it: it still follows the year.
+            if !isSelected { draft.status = status }
+        } label: {
+            HStack {
+                Label {
+                    Text(status.title)
+                } icon: {
+                    StatusDot(status: status)
+                }
+                .foregroundStyle(Color.primary)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark").fontWeight(.semibold)
+                }
             }
         }
+        .accessibilityLabel(status.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("editor.status.\(status.rawValue)")
     }
 
     // MARK: - Section fields

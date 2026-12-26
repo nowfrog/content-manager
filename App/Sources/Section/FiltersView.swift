@@ -68,8 +68,17 @@ private struct FilterValuesView: View {
                     Text(value.count, format: .number)
                         .foregroundStyle(Color.secondary)
                 } label: {
-                    Text(value.display)
+                    if let status = value.status(in: dimension) {
+                        Label {
+                            Text(value.display)
+                        } icon: {
+                            StatusDot(status: status)
+                        }
                         .foregroundStyle(Color.primary)
+                    } else {
+                        Text(value.display)
+                            .foregroundStyle(Color.primary)
+                    }
                 }
             }
             .accessibilityLabel(value.display)
@@ -91,5 +100,17 @@ private struct FilterValuesView: View {
         .searchable(text: $query,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search \(dimension.title)")
+    }
+}
+
+/// A status's color, beside its name.
+struct StatusDot: View {
+    let status: ItemStatus
+
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .imageScale(.small)
+            .foregroundStyle(status.color)
+            .accessibilityHidden(true)
     }
 }

@@ -1,10 +1,11 @@
 import SwiftData
 import SwiftUI
 
-/// One section of the catalog: a three-column grid of covers with sorting, filters and title search.
+/// The items of a scope: a three-column grid of covers with sorting, filters and title search.
 struct SectionView: View {
-    let section: CatalogSection
+    let scope: CatalogScope
 
+    /// Every item of the scope's sections, before its preset.
     @Query private var items: [CatalogItem]
     @AppStorage private var sortRaw: String
     @AppStorage private var ascending: Bool
@@ -14,17 +15,20 @@ struct SectionView: View {
     @State private var showsEditor = false
     @State private var openItem: CatalogItem?
 
-    init(section: CatalogSection) {
-        self.section = section
-        let raw = section.rawValue
-        _items = Query(filter: #Predicate<CatalogItem> { $0.sectionRaw == raw })
+    init(scope: CatalogScope) {
+        self.scope = scope
+        let sections = scope.sections.map(\.rawValue)
+        _items = Query(filter: #Predicate<CatalogItem> { sections.contains($0.sectionRaw) })
+        let raw = scope.primary.rawValue
         _sortRaw = AppStorage(wrappedValue: CatalogSort.title.rawValue, "sort.\(raw)")
         _ascending = AppStorage(wrappedValue: true, "sort.\(raw).ascending")
     }
 
     private var sort: CatalogSort { CatalogSort(rawValue: sortRaw) ?? .title }
 
-    private var searchedItems: [CatalogItem] { Self.search(items, for: query) }
+    private var section: CatalogSection { scope.primary }
+
+    private var searchedItems: [CatalogItem] { Self.search(scope.apply(items), for: query) }
 
     fileprivate static func search(_ items: [CatalogItem], for query: String) -> [CatalogItem] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,11 +45,11 @@ struct SectionView: View {
             .safeAreaBar(edge: .top) {
                 if !filter.selections.isEmpty { activeFilters }
             }
-            .navigationTitle(section.title)
+            .navigationTitle(scope.title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query,
                         placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Search \(section.title)")
+                        prompt: "Search \(scope.title)")
             .toolbar { toolbar }
             // Not a link in the grid cell: the screen must stay when an edit takes its cell away.
             .navigationDestination(item: $openItem) { item in
@@ -59,18 +63,10 @@ struct SectionView: View {
             }
     }
 
-    @ViewBuilder
     private var content: some View {
-        if items.isEmpty {
-            ContentUnavailableView("No \(section.title) Yet",
-                                   systemImage: section.systemImage,
-                                   description: Text("Tap + to add one."))
-                .accessibilityIdentifier("section.empty")
-        } else {
-            SectionResults(items: items, query: query, filter: filter, sort: sort,
-                           ascending: ascending) { openItem = $0 }
-                .equatable()
-        }
+        SectionResults(scope: scope, items: items, query: query, filter: filter, sort: sort,
+                       ascending: ascending) { openItem = $0 }
+            .equatable()
     }
 
     /// The picked values as capsules; tapping one removes it.
@@ -137,6 +133,7 @@ struct SectionView: View {
 /// inputs differ (`==`) or a value it read from an item changes, not when the screen around it
 /// changes, as when an item is opened. `onOpen` is left out of `==`.
 private struct SectionResults: View, @MainActor Equatable {
+    let scope: CatalogScope
     let items: [CatalogItem]
     let query: String
     let filter: CatalogFilter
@@ -147,13 +144,40 @@ private struct SectionResults: View, @MainActor Equatable {
     private let columns = Array(repeating: GridItem(.flexible()), count: 3)
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.query == rhs.query && lhs.filter == rhs.filter && lhs.sort == rhs.sort
+        lhs.scope == rhs.scope && lhs.query == rhs.query && lhs.filter == rhs.filter && lhs.sort == rhs.sort
             && lhs.ascending == rhs.ascending && lhs.items.elementsEqual(rhs.items, by: ===)
     }
 
+    @ViewBuilder
     var body: some View {
+        // Here rather than in the screen's body: it follows each item's changes.
+        let scoped = scope.apply(items)
+        if scoped.isEmpty {
+            empty
+        } else {
+            results(of: scoped)
+        }
+    }
+
+    private var empty: some View {
+        Group {
+            if scope.preset == nil {
+                ContentUnavailableView("No \(scope.title) Yet",
+                                       systemImage: scope.primary.systemImage,
+                                       description: Text("Tap + to add one."))
+            } else {
+                ContentUnavailableView("No Items",
+                                       systemImage: scope.primary.systemImage,
+                                       description: Text("Nothing is marked \(scope.title)."))
+            }
+        }
+        .accessibilityIdentifier("section.empty")
+    }
+
+    @ViewBuilder
+    private func results(of scoped: [CatalogItem]) -> some View {
         // Sorted in memory: a `SortDescriptor` cannot express the TBA/no-year order.
-        let visible = sort.sorted(filter.apply(SectionView.search(items, for: query)), ascending: ascending)
+        let visible = sort.sorted(filter.apply(SectionView.search(scoped, for: query)), ascending: ascending)
         if visible.isEmpty && filter.selections.isEmpty {
             ContentUnavailableView.search(text: query)
         } else if visible.isEmpty {
