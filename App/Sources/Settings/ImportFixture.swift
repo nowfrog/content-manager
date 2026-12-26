@@ -5,7 +5,8 @@ import ZIPFoundation
 
 /// A made-up export for UI tests, which cannot drive the system file picker: three items,
 /// one of them with a cover. With `-uiTestingImportFixtureCount <n>` it is n video games
-/// instead, each with a cover, so that the import lasts long enough to be interrupted.
+/// instead, each with a cover, which the importer then takes its time over, so that the import
+/// lasts long enough to be interrupted.
 enum ImportFixture {
     private static var requestedCount: Int? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -31,13 +32,12 @@ enum ImportFixture {
             item(UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
                  .videogames, "Fixture Game", .backlog),
         ]
-        var size = CGSize(width: 200, height: 300)
+        let size = CGSize(width: 200, height: 300)
         if let count = requestedCount {
             items = (1...count).map { number in
                 let id = UUID()
                 return item(id, .videogames, "Fixture Game \(number)", .backlog, cover: path(id))
             }
-            size = CGSize(width: 400, height: 600)
         }
         let catalog = CatalogArchive(
             format: CatalogArchive.formatName, version: CatalogArchive.currentVersion, exportedAt: .now,
