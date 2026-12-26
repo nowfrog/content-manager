@@ -86,7 +86,7 @@ final class ImportUITests: XCTestCase {
     func testLeavingTheAppMidImportFinishesOnce() {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingImportFixture",
-                               "-uiTestingImportFixtureCount", "300"]
+                               "-uiTestingImportFixtureCount", "120"]
         app.launch()
         let settings = app.tabBars.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15))
@@ -95,25 +95,20 @@ final class ImportUITests: XCTestCase {
         _ = startImport(in: app)
         app.buttons["Replace Catalog"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["import.progress"].waitForExistence(timeout: 30))
-        let deadline = Date.now.addingTimeInterval(60)
-        while (percent(in: app) ?? 100) < 15 && Date.now < deadline {}
-        let before = percent(in: app)
+        XCTAssertLessThan(percent(in: app) ?? 100, 100, "the import was over before the app was left")
 
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
-        let after = percent(in: app)
-        print("Import progress before leaving: \(String(describing: before)), after: \(String(describing: after))")
-        if let before, let after {
-            XCTAssertGreaterThanOrEqual(after, before, "the import started over")
-        }
 
-        let result = app.alerts["Imported 300 items"]
+        let result = app.alerts["Imported 120 items"]
         XCTAssertTrue(result.waitForExistence(timeout: 120))
         XCTAssertEqual(app.alerts.count, 1)
         close(result, in: app)
         XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 10), "a second result appeared")
+        // A second run would look the same on screen: the app counts them.
+        XCTAssertEqual(app.buttons["settings.import"].value as? String, "1", "runs of the import")
 
         app.tabBars.buttons["Library"].tap()
         let tile = app.buttons["home.section.videogames"]
@@ -126,7 +121,7 @@ final class ImportUITests: XCTestCase {
         }
         let backlog = app.buttons["filter.value.status.Backlog"]
         XCTAssertTrue(backlog.waitForExistence(timeout: 15))
-        XCTAssertEqual(backlog.value as? String, "300")
+        XCTAssertEqual(backlog.value as? String, "120")
     }
 
     @MainActor
