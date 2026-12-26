@@ -132,6 +132,13 @@ final class CatalogImporter {
 
     /// Resizing and encoding are slow: they run off the main actor.
     private func encode(_ data: Data) async throws -> String {
+        #if DEBUG
+        // The UI test that leaves the app needs an import still running when it does, however
+        // fast the machine.
+        if ProcessInfo.processInfo.arguments.contains("-uiTestingImportFixtureCount") {
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        #endif
         let coverStore = coverStore
         return try await Task.detached(priority: .userInitiated) {
             try coverStore.save(imageData: data)
