@@ -73,6 +73,62 @@ final class ImportUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    /// The percentage on the progress screen; nil once the screen is gone.
+    @MainActor
+    private func percent(in app: XCUIApplication) -> Int? {
+        let text = app.staticTexts["import.progress"]
+        guard text.exists else { return nil }
+        return Int(text.label.dropLast())
+    }
+
+    /// Leaving the app mid-import must not start the import over.
+    @MainActor
+    func testLeavingTheAppMidImportFinishesOnce() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingImportFixture",
+                               "-uiTestingImportFixtureCount", "300"]
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 15))
+        settings.tap()
+
+        _ = startImport(in: app)
+        app.buttons["Replace Catalog"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["import.progress"].waitForExistence(timeout: 30))
+        let deadline = Date.now.addingTimeInterval(60)
+        while (percent(in: app) ?? 100) < 15 && Date.now < deadline {}
+        let before = percent(in: app)
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 15))
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15))
+        let after = percent(in: app)
+        print("Import progress before leaving: \(String(describing: before)), after: \(String(describing: after))")
+        if let before, let after {
+            XCTAssertGreaterThanOrEqual(after, before, "the import started over")
+        }
+
+        let result = app.alerts["Imported 300 items"]
+        XCTAssertTrue(result.waitForExistence(timeout: 120))
+        XCTAssertEqual(app.alerts.count, 1)
+        close(result, in: app)
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 10), "a second result appeared")
+
+        app.tabBars.buttons["Library"].tap()
+        let tile = app.buttons["home.section.videogames"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 15))
+        tile.tap()
+        for id in ["section.filter", "filter.dimension.status"] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: 15), "\(id) missing")
+            button.tap()
+        }
+        let backlog = app.buttons["filter.value.status.Backlog"]
+        XCTAssertTrue(backlog.waitForExistence(timeout: 15))
+        XCTAssertEqual(backlog.value as? String, "300")
+    }
+
     @MainActor
     func testMergingAnExportAddsItsItems() {
         let app = XCUIApplication()
