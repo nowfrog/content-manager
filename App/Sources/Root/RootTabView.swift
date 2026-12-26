@@ -13,9 +13,10 @@ struct RootTabView: View {
     @State private var selection: TabID = .library
     /// Changes when the whole catalog is replaced, to start the browsing tabs over.
     @State private var generation = 0
-    @State private var importOwner = ImportOwner()
+    @Environment(ImportOwner.self) private var importOwner
 
     var body: some View {
+        @Bindable var importOwner = importOwner
         TabView(selection: $selection) {
             Tab("Library", systemImage: "square.grid.2x2.fill", value: TabID.library) {
                 NavigationStack { LibraryView() }.id(generation)
@@ -34,7 +35,6 @@ struct RootTabView: View {
             }
             .accessibilityIdentifier("tab.settings")
         }
-        .environment(importOwner)
         // Here rather than on the Settings row: a running import must not depend on a screen.
         // The other tabs start over only once the cover is gone: doing it under the result
         // alert takes the alert away.

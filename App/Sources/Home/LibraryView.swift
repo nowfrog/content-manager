@@ -20,9 +20,10 @@ struct LibraryView: View {
         }
         .navigationTitle("Content")
         .navigationBarTitleDisplayMode(.large)
-        // Every destination of the Library's stack is declared here, at its root, which has no
-        // query. A link that builds its screen itself, from a section page that has one, hangs the
-        // app; a destination declared on a pushed screen does not keep the grid up.
+        // The destinations pushed by value are declared here, at the root of the Library's stack.
+        // Observed on the iOS 26 simulator in CI: a link on the section page that built its screen
+        // itself hung the app, and with a destination declared on the section page the pushed grid
+        // vanished.
         .navigationDestination(for: CatalogSection.self) { section in
             SectionHomeView(section: section)
         }

@@ -4,6 +4,8 @@ import SwiftData
 @main
 struct ContentManagerApp: App {
     @State private var keys: APIKeyStore
+    /// Held by the app itself: a rebuilt root must not lose a running import and allow a second one.
+    @State private var importOwner = ImportOwner()
     private let container: Result<ModelContainer, Error>
 
     init() {
@@ -74,6 +76,7 @@ struct ContentManagerApp: App {
             case .success(let c):
                 RootTabView()
                     .environment(keys)
+                    .environment(importOwner)
                     .modelContainer(c)
             case .failure(let error):
                 CatalogErrorView(message: "\(error.localizedDescription)\n\n\(String(describing: error))")

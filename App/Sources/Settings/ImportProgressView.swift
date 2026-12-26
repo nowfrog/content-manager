@@ -27,7 +27,6 @@ struct ImportProgressView: View {
                 .accessibilityIdentifier("import.progress")
         }
         .padding(40)
-        .task { job.runner.start() }
         .alert(outcome?.title ?? "", isPresented: Binding(get: { outcome != nil }, set: { _ in }),
                presenting: outcome) { _ in
             Button("OK") { dismiss() }

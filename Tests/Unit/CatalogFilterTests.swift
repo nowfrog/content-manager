@@ -27,11 +27,11 @@ struct CatalogFilterTests {
 
     @Test func crossSectionValuesIgnoreCase() {
         let movie = item("A", section: .movies)
-        movie.directors = ["Ridley Scott"]
+        movie.directors = ["Ada Vance"]
         let show = item("B", section: .tvShows)
-        show.directors = ["ridley scott"]
+        show.directors = ["ada vance"]
         let found = values(.field(.directors), [movie, show])
-        #expect(found.map(\.display) == ["Ridley Scott"])
+        #expect(found.map(\.display) == ["Ada Vance"])
         #expect(found.map(\.count) == [2])
     }
 

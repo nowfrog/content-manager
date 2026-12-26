@@ -236,7 +236,7 @@ final class DetailUITests: XCTestCase {
     func testItemScreenHasNoNotesAndNoViewerWithoutACover() {
         let app = openSection("videogames", title: "Videogames")
         // Seeded with a note and without a cover.
-        openItem("Chrono Trigger", in: app)
+        openItem("Fixture Quest", in: app)
         XCTAssertEqual(app.staticTexts["detail.year"].label, "(1995)")
         XCTAssertFalse(app.staticTexts["detail.added"].exists, "the date added is shown")
         XCTAssertFalse(app.descendants(matching: .any)["detail.notes"].exists, "notes are shown")
@@ -296,19 +296,19 @@ final class DetailUITests: XCTestCase {
         let field = app.searchFields["Search All Items"]
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
-        field.typeText("chrono trigger")
+        field.typeText("fixture quest")
         let result = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Chrono Trigger")).firstMatch
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Fixture Quest")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15))
         result.tap()
-        expectTitle("Chrono Trigger", in: app)
+        expectTitle("Fixture Quest", in: app)
 
         tap("detail.edit", in: app)
         XCTAssertTrue(app.navigationBars["Edit"].waitForExistence(timeout: 15))
         let title = app.textFields["editor.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Chrono Trigger".count)
+        title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Fixture Quest".count)
                        + "Radical Dreamers\n")
         app.buttons["editor.save"].tap()
         XCTAssertTrue(app.buttons["editor.save"].waitForNonExistence(timeout: 15))

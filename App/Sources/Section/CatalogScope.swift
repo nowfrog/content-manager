@@ -34,7 +34,7 @@ struct CatalogScope: Hashable {
     }
 
     func matches(_ item: CatalogItem) -> Bool {
-        sections.contains(item.section) && !presetFilter.apply([item]).isEmpty
+        !apply([item]).isEmpty
     }
 
     /// The matching items, in the order given.

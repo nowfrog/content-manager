@@ -93,7 +93,7 @@ extension CatalogStore {
         add(.videogames, "Elden Ring", .year(2022), .playing, platform: "PlayStation 5", region: .pal)
         add(.videogames, "Hades II", .year(2025), .playing, platform: "PC")
         add(.videogames, "Persona 5 Royal", .year(2019), .backlog, platform: "PlayStation 4", region: .ntsc)
-        add(.videogames, "Chrono Trigger", .year(1995), .backlog, platform: "Super Nintendo", region: .japan,
+        add(.videogames, "Fixture Quest", .year(1995), .backlog, platform: "Super Nintendo", region: .japan,
             notes: "Sample note that the item screen does not show.")
         add(.videogames, "Starfield", ItemYear.none, .backlog, platform: "Xbox Series X")
         add(.videogames, "Hollow Knight: Silksong", .tba, .upcoming, platform: "Nintendo Switch", region: .pal)

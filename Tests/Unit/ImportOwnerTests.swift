@@ -22,14 +22,24 @@ import Testing
                            coverStore: CoverStore(directory: directory))
     }
 
-    /// What the progress screen does: starts the run, and here waits for its end.
-    func run() async throws {
+    /// Waits for the end of the run, which nothing here starts.
+    func finish() async throws {
         let runner = try #require(owner.job).runner
-        runner.start()
         while runner.result == nil { try await Task.sleep(for: .milliseconds(10)) }
     }
 
     func remove() { try? FileManager.default.removeItem(at: directory) }
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func beginStartsTheImportWithoutAnyScreen() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+
+    #expect(try fixture.begin(.merge))
+    try await fixture.finish()
+
+    #expect(fixture.owner.runsStarted == 1)
+    #expect(try #require(fixture.owner.job?.runner.result).get().added == 3)
 }
 
 @MainActor @Test(.timeLimit(.minutes(1))) func refusesASecondImportUntilTheFirstIsDismissed() async throws {
@@ -39,7 +49,7 @@ import Testing
     #expect(try fixture.begin(.merge))
     let first = try #require(fixture.owner.job).id
     #expect(try !fixture.begin(.merge))
-    try await fixture.run()
+    try await fixture.finish()
     #expect(try !fixture.begin(.merge))
 
     #expect(fixture.owner.job?.id == first)
@@ -52,7 +62,7 @@ import Testing
     let fixture = try Fixture()
     defer { fixture.remove() }
     #expect(try fixture.begin(.replace))
-    try await fixture.run()
+    try await fixture.finish()
     #expect(!fixture.owner.takeCatalogReplaced())
 
     fixture.owner.job = nil
@@ -65,7 +75,7 @@ import Testing
     let fixture = try Fixture()
     defer { fixture.remove() }
     #expect(try fixture.begin(.merge))
-    try await fixture.run()
+    try await fixture.finish()
 
     fixture.owner.job = nil
 

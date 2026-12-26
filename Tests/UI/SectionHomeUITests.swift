@@ -63,7 +63,7 @@ final class SectionHomeUITests: XCTestCase {
 
         tap("sectionhome.status.backlog", in: app)
         XCTAssertTrue(app.navigationBars["Backlog"].waitForExistence(timeout: 15))
-        expectCells(["Chrono Trigger", "Persona 5 Royal", "Starfield"], in: app)
+        expectCells(["Fixture Quest", "Persona 5 Royal", "Starfield"], in: app)
 
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Videogames"].waitForExistence(timeout: 15))

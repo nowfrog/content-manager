@@ -109,16 +109,16 @@ final class HomeUITests: XCTestCase {
         let field = app.searchFields["Search All Items"]
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
-        field.typeText("chrono")
+        field.typeText("quest")
         let result = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Chrono Trigger")).firstMatch
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Fixture Quest")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15))
         // A cover in the grid, not a full-width row.
         XCTAssertLessThan(result.frame.width, app.windows.firstMatch.frame.width / 2)
         XCTAssertTrue(app.staticTexts["Videogames"].exists)
         XCTAssertEqual(app.staticTexts["search.count.videogames"].label, "1")
 
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "chrono".count) + "zzzz")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "quest".count) + "zzzz")
         let noResults = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "No Results")).firstMatch
         XCTAssertTrue(noResults.waitForExistence(timeout: 15))
 

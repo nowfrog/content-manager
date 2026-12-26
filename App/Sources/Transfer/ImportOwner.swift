@@ -51,7 +51,8 @@ final class ImportOwner {
     private(set) var runsStarted = 0
     #endif
 
-    /// Takes on an import, to be run by its runner. False, and nothing happens, if there is one already.
+    /// Takes on an import and starts it, so that it runs even if no screen ever shows it.
+    /// False, and nothing happens, if there is one already.
     @discardableResult
     func begin(_ archive: PickedArchive, mode: ImportMode, container: ModelContainer,
                coverStore: CoverStore = .shared) -> Bool {
@@ -64,6 +65,7 @@ final class ImportOwner {
             return CatalogImporter(context: ModelContext(container), coverStore: coverStore)
         }
         job = ImportJob(archive: archive, mode: mode, runner: runner)
+        runner.start()
         return true
     }
 
