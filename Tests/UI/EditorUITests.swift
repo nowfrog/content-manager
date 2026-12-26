@@ -126,6 +126,10 @@ final class EditorUITests: XCTestCase {
         platform.tap()
         XCTAssertEqual(app.textFields["editor.platform"].value as? String, "PlayStation 5")
         snapshot(app, named: "05b-Editor-Game")
+
+        // Notes are kept in the data but not edited here. The form is lazy, so go to its end first.
+        for _ in 0..<3 { app.swipeUp() }
+        XCTAssertFalse(app.descendants(matching: .any)["editor.notes"].exists, "the editor has notes")
     }
 
     @MainActor

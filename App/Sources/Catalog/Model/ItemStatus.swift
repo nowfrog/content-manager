@@ -20,3 +20,12 @@ enum ItemStatus: String, Codable, CaseIterable, Sendable {
         }
     }
 }
+
+/// The color a status is shown in.
+enum StatusTone: String {
+    case red, yellow, green, blue
+}
+
+extension ItemStatus {
+    var tone: StatusTone { .blue }
+}

@@ -27,3 +27,16 @@ import Foundation
 @Test func regionTitles() {
     #expect(GameRegion.allCases.map(\.title) == ["PAL", "NTSC", "JAPAN"])
 }
+
+@Test func toneForEveryStatus() {
+    let expected: [ItemStatus: StatusTone] = [
+        .unread: .red, .didntWatch: .red, .backlog: .red,
+        .beingRead: .yellow, .watching: .yellow, .playing: .yellow,
+        .read: .green, .watched: .green, .played: .green,
+        .upcoming: .blue,
+    ]
+    #expect(expected.count == ItemStatus.allCases.count)
+    for status in ItemStatus.allCases {
+        #expect(status.tone == expected[status], "\(status.rawValue)")
+    }
+}
