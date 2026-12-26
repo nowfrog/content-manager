@@ -7,6 +7,7 @@ struct ItemDetailView: View {
 
     @State private var showsEditor = false
     @State private var showsCoverPicker = false
+    @State private var showsCoverViewer = false
     @State private var confirmsDelete = false
     /// True while a picked image is being read.
     @State private var isLoadingCover = false
@@ -39,11 +40,6 @@ struct ItemDetailView: View {
                 heading
                 statusButtons
                 fields
-                notes
-                Text(verbatim: "Added \(Calendar(identifier: .gregorian).component(.year, from: item.dateAdded))")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("detail.added")
             }
             .padding()
         }
@@ -56,14 +52,33 @@ struct ItemDetailView: View {
         .sheet(isPresented: $showsEditor) {
             ItemEditorView(mode: .edit(item))
         }
+        .fullScreenCover(isPresented: $showsCoverViewer) {
+            if let fileName = item.coverFileName {
+                CoverViewer(fileName: fileName, title: item.title)
+            }
+        }
     }
 
     // MARK: - Cover and heading
 
+    /// Tapping the cover opens it full screen; a placeholder has nothing to open.
+    @ViewBuilder
     private var cover: some View {
+        if item.coverFileName != nil {
+            Button { showsCoverViewer = true } label: { coverArt }
+                .buttonStyle(.plain)
+                .disabled(isChangingCover)
+                .accessibilityHint("Shows the cover full screen")
+                .accessibilityIdentifier("detail.cover")
+        } else {
+            coverArt
+                .accessibilityIdentifier("detail.cover")
+        }
+    }
+
+    private var coverArt: some View {
         CoverImage(fileName: item.coverFileName, title: item.title, subtitle: item.coverSubtitle,
                    thumbnail: false, fitting: CGSize(width: 260, height: 390))
-            .accessibilityIdentifier("detail.cover")
             .overlay {
                 if isChangingCover {
                     ZStack {
@@ -84,7 +99,7 @@ struct ItemDetailView: View {
                 .font(.title2.bold())
                 .accessibilityIdentifier("detail.title")
             if !item.year.displayText.isEmpty {
-                Text(item.year.displayText)
+                Text(verbatim: "(\(item.year.displayText))")
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("detail.year")
             }
@@ -120,23 +135,28 @@ struct ItemDetailView: View {
         let button = Button {
             setStatus(status)
         } label: {
-            Text(status.title)
+            let title = Text(status.title)
                 .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .fixedSize()
+            // The prominent button's white text does not read on yellow.
+            if item.status == status && status.tone == .yellow {
+                title.foregroundStyle(.black).lineLimit(1).fixedSize()
+            } else {
+                title.lineLimit(1).fixedSize()
+            }
         }
         .buttonBorderShape(.capsule)
         .accessibilityIdentifier("detail.status.\(status.rawValue)")
 
         if item.status == status {
             button.buttonStyle(.glassProminent)
+                .tint(status.color)
                 .accessibilityAddTraits(.isSelected)
         } else {
             button.buttonStyle(.glass)
         }
     }
 
-    // MARK: - Fields and notes
+    // MARK: - Fields
 
     private struct FilledField: Identifiable {
         let id: ManualField
@@ -171,24 +191,6 @@ struct ItemDetailView: View {
                     }
                     .padding(.vertical, 14)
                     .accessibilityIdentifier("detail.field.\(row.id.rawValue)")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var notes: some View {
-        if !item.notes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Notes")
-                    .font(.headline)
-                    .padding(.horizontal)
-                card {
-                    Text(item.notes)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 14)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("detail.notes")
                 }
             }
         }

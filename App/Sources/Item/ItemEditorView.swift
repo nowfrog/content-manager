@@ -47,11 +47,6 @@ struct ItemEditorView: View {
                 ForEach(section.manualFields, id: \.self) { field in
                     fieldSection(field)
                 }
-                Section("Notes") {
-                    TextField("Notes", text: $draft.notes, axis: .vertical)
-                        .lineLimit(3...)
-                        .accessibilityIdentifier("editor.notes")
-                }
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)

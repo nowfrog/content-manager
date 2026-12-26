@@ -217,8 +217,8 @@ final class DetailUITests: XCTestCase {
     func testDetailShowsOnlyYear() {
         let app = openSection("videogames", title: "Videogames")
         openItem("Persona 5 Royal", in: app)
-        XCTAssertEqual(app.staticTexts["detail.year"].label, "2019")
-        XCTAssertEqual(app.staticTexts["detail.added"].label, "Added 2023")
+        XCTAssertEqual(app.staticTexts["detail.year"].label, "(2019)")
+        XCTAssertFalse(app.staticTexts["detail.added"].exists, "the date added is shown")
         XCTAssertTrue(app.staticTexts["PlayStation 4"].exists || app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "PlayStation 4")).firstMatch.exists)
 
@@ -228,6 +228,61 @@ final class DetailUITests: XCTestCase {
         let dated = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", date))
         XCTAssertEqual(dated.count, 0, "a full date is shown")
         snapshot(app, named: "06b-Detail-Game")
+    }
+
+    @MainActor
+    func testItemScreenHasNoNotesAndNoViewerWithoutACover() {
+        let app = openSection("videogames", title: "Videogames")
+        // Seeded with a note and without a cover.
+        openItem("Chrono Trigger", in: app)
+        XCTAssertEqual(app.staticTexts["detail.year"].label, "(1995)")
+        XCTAssertFalse(app.staticTexts["detail.added"].exists, "the date added is shown")
+        XCTAssertFalse(app.descendants(matching: .any)["detail.notes"].exists, "notes are shown")
+        XCTAssertFalse(app.staticTexts["Notes"].exists)
+
+        app.descendants(matching: .any)["detail.cover"].firstMatch.tap()
+        XCTAssertFalse(app.descendants(matching: .any)["cover.viewer"].waitForExistence(timeout: 5),
+                       "a viewer opened with no cover to show")
+    }
+
+    @MainActor
+    func testCoverOpensFullScreenZoomsAndCloses() {
+        let app = openCoveredBook("Dune")
+        expectFittingCover(heightPerWidth: 2, in: app)
+        snapshot(app, named: "10-Detail")
+
+        let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
+        let viewer = app.descendants(matching: .any)["cover.viewer"].firstMatch
+        let close = app.buttons["cover.viewer.close"]
+        cover.tap()
+        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "no viewer")
+        let image = app.images["cover.viewer.image"]
+        XCTAssertTrue(image.waitForExistence(timeout: 15), "no image in the viewer")
+        let fitted = image.frame
+        // The whole image, in its own shape.
+        XCTAssertEqual(fitted.height / fitted.width, 2, accuracy: 0.02, "not fitted: \(fitted)")
+        XCTAssertLessThanOrEqual(fitted.width, app.frame.width + 1)
+        XCTAssertLessThanOrEqual(fitted.height, app.frame.height + 1)
+        snapshot(app, named: "10b-Cover-Viewer")
+
+        // Pinching far beyond the limit stops at four times the fitted size.
+        image.pinch(withScale: 10, velocity: 5)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        let zoomed = image.frame
+        XCTAssertGreaterThan(zoomed.width, fitted.width * 1.5, "no zoom: \(zoomed)")
+        XCTAssertLessThanOrEqual(zoomed.width, fitted.width * 4 + 2, "zoomed past 4x: \(zoomed)")
+
+        XCTAssertTrue(close.exists)
+        close.tap()
+        XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "close did not dismiss")
+
+        // It opens fitted again, and a swipe down closes it.
+        cover.tap()
+        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "no viewer the second time")
+        XCTAssertTrue(image.waitForExistence(timeout: 15))
+        app.swipeDown()
+        XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "swipe down did not dismiss")
+        expectTitle("Dune", in: app)
     }
 
     @MainActor
