@@ -33,6 +33,15 @@ struct CatalogScopeTests {
         #expect(!scope.matches(item(.comics, .unread)))
     }
 
+    @Test func onlyAStatusScopeHasAPresetStatus() {
+        #expect(CatalogScope(section: .videogames, status: .playing).presetStatus == .playing)
+        #expect(CatalogScope(section: .videogames).presetStatus == nil)
+        let year = CatalogScope(sections: [.videogames], primary: .videogames, title: "2001",
+                                presetDimension: .year,
+                                preset: CatalogFilter.Selection(key: "2001", display: "2001"))
+        #expect(year.presetStatus == nil)
+    }
+
     @Test func twoSectionsMatchBothWithThePreset() {
         let scope = CatalogScope(sections: [.movies, .tvShows], primary: .tvShows, title: "2001",
                                  presetDimension: .year,

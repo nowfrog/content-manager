@@ -70,7 +70,72 @@ final class SectionHomeUITests: XCTestCase {
         goBack(in: app)
         tap("home.section.books", in: app)
         expectCount(8, "all", in: app)
+        XCTAssertTrue(app.staticTexts["Filters"].exists, "no Filters header")
+        let filters = [(id: "series", title: "Series"), (id: "authors", title: "Author"),
+                       (id: "language", title: "Language"), (id: "year", title: "Date Published")]
+        for filter in filters {
+            let row = app.buttons["sectionhome.filter.\(filter.id)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(filter.id) missing")
+            XCTAssertEqual(row.label, filter.title)
+        }
+        let filterYs = filters.map { app.buttons["sectionhome.filter.\($0.id)"].frame.minY }
+        XCTAssertEqual(filterYs, filterYs.sorted(), "filters out of order")
         snapshot(app, named: "11-Section-Home-Books")
+    }
+
+    @MainActor
+    func testAddingFromAStatusGridPreselectsThatStatus() {
+        let app = launch()
+        tap("home.section.videogames", in: app)
+        tap("sectionhome.status.playing", in: app)
+        XCTAssertTrue(app.navigationBars["Playing"].waitForExistence(timeout: 15))
+        tap("section.add", in: app)
+        let playing = app.buttons["editor.status.playing"]
+        // The form is lazy, and the status rows start below the fold.
+        for _ in 0..<4 where !playing.exists { app.swipeUp() }
+        XCTAssertTrue(playing.waitForExistence(timeout: 15))
+        XCTAssertTrue(playing.isSelected, "status is not Playing")
+        XCTAssertFalse(app.buttons["editor.status.backlog"].isSelected)
+    }
+
+    @MainActor
+    func testReleaseDateShowsMoviesAndShowsWhileAllStaysSingleSection() {
+        let app = launch()
+        let both = ["Dune: Part Three", "Paper Lantern Harbor"]
+
+        tap("home.section.movies", in: app)
+        tap("sectionhome.filter.year", in: app)
+        XCTAssertTrue(app.navigationBars["Release Date"].waitForExistence(timeout: 15))
+        openYear("2026", count: 2, in: app, screenshot: "13-Filter-Values")
+        expectCells(both, in: app)
+
+        goBack(in: app)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Movies"].waitForExistence(timeout: 15))
+        snapshot(app, named: "12-Section-Home-Movies")
+        openAll(in: app)
+        expectCells(["Akira", "Alien", "Avengers: Secret Wars", "Blade Runner", "Dune: Part Three", "Heat",
+                     "Home Video Compilation", "Spirited Away"], in: app)
+
+        goBack(in: app)
+        goBack(in: app)
+        tap("home.section.tvShows", in: app)
+        tap("sectionhome.filter.year", in: app)
+        openYear("2026", count: 2, in: app)
+        expectCells(both, in: app)
+    }
+
+    /// Picks a year in a filter's list of values.
+    @MainActor
+    private func openYear(_ year: String, count: Int, in app: XCUIApplication, screenshot: String? = nil,
+                          file: StaticString = #filePath, line: UInt = #line) {
+        let value = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
+                                                     "filtervalue.", year)).firstMatch
+        XCTAssertTrue(value.waitForExistence(timeout: 15), "\(year) missing", file: file, line: line)
+        XCTAssertEqual(value.value as? String, "\(count)", file: file, line: line)
+        if let screenshot { snapshot(app, named: screenshot) }
+        value.tap()
+        XCTAssertTrue(app.navigationBars[year].waitForExistence(timeout: 15), "no grid", file: file, line: line)
     }
 
     @MainActor

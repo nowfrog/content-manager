@@ -73,6 +73,8 @@ final class FilterUITests: XCTestCase {
         XCTAssertEqual(cellLabels(in: app).map { $0.hasPrefix("Dune") }, [true, false, false],
                        "filtered grid keeps the title order")
         XCTAssertTrue(app.buttons["filter.active.status"].exists)
+        // The capsule shows the status's color.
+        snapshot(app, named: "04e-Filter-Active-Status")
 
         // Counts of another dimension follow the active filter.
         tap("section.filter", in: app)

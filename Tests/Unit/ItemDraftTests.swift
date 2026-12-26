@@ -130,6 +130,15 @@ struct ItemDraftTests {
         #expect(draft.status == .played)
     }
 
+    @Test func aPreselectedStatusDoesNotFollowTheYear() {
+        var draft = ItemDraft(section: .videogames, status: .playing)
+        #expect(draft.status == .playing)
+        draft.yearText = "TBA"
+        #expect(draft.status == .playing)
+        // Without one, the year decides.
+        #expect(ItemDraft(section: .videogames, status: nil).status == .backlog)
+    }
+
     @Test func applyReplacingCoverDeletesOldFile() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
