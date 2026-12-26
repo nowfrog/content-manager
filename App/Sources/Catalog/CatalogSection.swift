@@ -42,17 +42,23 @@ enum CatalogSection: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 extension CatalogSection {
-    /// Library tile gradient, top-leading → bottom-trailing. Vivid, dark enough at the
-    /// bottom-left for the white title to stay legible.
+    /// Library tile gradient, top-leading → bottom-trailing.
     var tileColors: (Color, Color) {
         switch self {
-        case .books: (Color(red: 1.00, green: 0.62, blue: 0.20), Color(red: 0.60, green: 0.30, blue: 0.08))
+        case .books: (Self.rgb(0xf2a23a), Self.rgb(0x7a4a06))
         case .comics: (Color(red: 1.00, green: 0.30, blue: 0.30), Color(red: 0.70, green: 0.05, blue: 0.18))
         case .mangas: (Color(red: 1.00, green: 0.42, blue: 0.70), Color(red: 0.72, green: 0.10, blue: 0.55))
-        case .movies: (Color(red: 1.00, green: 0.42, blue: 0.18), Color(red: 0.62, green: 0.08, blue: 0.06))
-        case .tvShows: (Color(red: 0.25, green: 0.58, blue: 1.00), Color(red: 0.24, green: 0.18, blue: 0.72))
-        case .videogames: (Color(red: 0.24, green: 0.82, blue: 0.40), Color(red: 0.05, green: 0.42, blue: 0.20))
+        case .movies: (Self.rgb(0xe0533f), Self.rgb(0x6b1a10))
+        case .tvShows: (Self.rgb(0x3d7bff), Self.rgb(0x122a6e))
+        case .videogames: (Self.rgb(0x34c759), Self.rgb(0x0e4a25))
         }
+    }
+
+    private static func rgb(_ hex: UInt32) -> Color {
+        Color(.sRGB,
+              red: Double((hex >> 16) & 0xff) / 255,
+              green: Double((hex >> 8) & 0xff) / 255,
+              blue: Double(hex & 0xff) / 255)
     }
 }
 
