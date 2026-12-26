@@ -2,6 +2,15 @@ import XCTest
 
 /// Reading the section grid, shared by the UI tests.
 extension XCTestCase {
+    /// From a section page, opens the grid with all of the section's items.
+    @MainActor
+    func openAll(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let all = app.buttons["sectionhome.all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15), "no section page", file: file, line: line)
+        all.tap()
+        XCTAssertTrue(app.buttons["section.sort"].waitForExistence(timeout: 15), "no grid", file: file, line: line)
+    }
+
     /// Frames and labels of the cells, read from one snapshot so a grid that is still
     /// updating (search, re-sort, filter) cannot lose an element halfway through.
     @MainActor

@@ -14,6 +14,7 @@ final class DetailUITests: XCTestCase {
         let app = launch()
         tap("home.section.\(id)", in: app)
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        openAll(in: app)
         return app
     }
 
@@ -100,6 +101,7 @@ final class DetailUITests: XCTestCase {
         app.launchArguments = ["-uiTestingInMemoryStore", "-seedSampleCatalog", "-uiTestingSeedCovers"]
         app.launch()
         tap("home.section.books", in: app)
+        openAll(in: app)
         openItem(title, in: app)
         return app
     }

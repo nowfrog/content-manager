@@ -34,6 +34,7 @@ final class ImportUITests: XCTestCase {
         let books = app.buttons["home.section.books"]
         XCTAssertTrue(books.waitForExistence(timeout: 15))
         books.tap()
+        openAll(in: app)
         let cell = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "grid.item.", "Dune")).firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 15))
@@ -62,6 +63,7 @@ final class ImportUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Content"].waitForExistence(timeout: 15))
         XCTAssertTrue(title.waitForNonExistence(timeout: 15))
         books.tap()
+        openAll(in: app)
         let added = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "grid.item.", "Fixture Book")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 15))
@@ -112,10 +114,13 @@ final class ImportUITests: XCTestCase {
             tile.tap()
             let bar = app.navigationBars[section]
             XCTAssertTrue(bar.waitForExistence(timeout: 15))
+            openAll(in: app)
             let cell = app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "grid.item.", title)).firstMatch
             XCTAssertTrue(cell.waitForExistence(timeout: 15), "\(title) missing in \(section)")
             XCTAssertEqual(cellLabels(in: app).count, 1)
+            bar.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.buttons["sectionhome.all"].waitForExistence(timeout: 15))
             bar.buttons.element(boundBy: 0).tap()
         }
     }

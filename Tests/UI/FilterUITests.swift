@@ -10,6 +10,7 @@ final class FilterUITests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 15))
         tile.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        openAll(in: app)
         return app
     }
 
@@ -62,6 +63,7 @@ final class FilterUITests: XCTestCase {
 
         tap("filter.dimension.status", in: app)
         XCTAssertEqual(count("filter.value.status.Unread", in: app), "3")
+        snapshot(app, named: "04d-Filter-Status")
         XCTAssertEqual(count("filter.value.status.Being Read", in: app), "2")
         XCTAssertEqual(count("filter.value.status.Read", in: app), "3")
         tap("filter.value.status.Read", in: app)

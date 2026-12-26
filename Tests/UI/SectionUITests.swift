@@ -16,6 +16,7 @@ final class SectionUITests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 15))
         tile.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        openAll(in: app)
     }
 
     @MainActor
@@ -68,7 +69,7 @@ final class SectionUITests: XCTestCase {
 
         // The choice is remembered for this section.
         app.navigationBars["Books"].buttons.element(boundBy: 0).tap()
-        tapTile("books", title: "Books", in: app)
+        openAll(in: app)
         expectFirstCell("The Winds of Winter", in: app)
     }
 

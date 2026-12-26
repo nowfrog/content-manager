@@ -15,6 +15,7 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(tile.waitForExistence(timeout: 15))
         tile.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15))
+        openAll(in: app)
     }
 
     @MainActor
@@ -113,10 +114,10 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Enter a 4-digit year or TBA"].waitForNonExistence(timeout: 15))
         XCTAssertTrue(save.isEnabled)
         // The untouched status follows the year.
-        let status = app.descendants(matching: .any)["editor.status"].firstMatch
-        XCTAssertTrue(status.waitForExistence(timeout: 15))
-        XCTAssertTrue("\(status.label) \(status.value ?? "")".contains("Upcoming")
-                      || app.staticTexts["Upcoming"].exists, "status is not Upcoming: \(status.debugDescription)")
+        let upcoming = app.buttons["editor.status.upcoming"]
+        reveal(upcoming, in: app)
+        XCTAssertTrue(upcoming.isSelected, "status is not Upcoming")
+        XCTAssertFalse(app.buttons["editor.status.backlog"].isSelected)
 
         let suggestions = app.buttons["editor.platformSuggestions"]
         reveal(suggestions, in: app)

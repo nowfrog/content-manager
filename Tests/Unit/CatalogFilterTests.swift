@@ -18,6 +18,13 @@ struct CatalogFilterTests {
         CatalogFilter.values(for: dimension, in: items)
     }
 
+    @Test func onlyStatusValuesCarryAStatus() {
+        // The status is what a value's row takes its color from.
+        let items = [item("A", status: .read, language: "read"), item("B", status: .unread)]
+        #expect(values(.status, items).map { $0.status(in: .status) } == [.unread, .read])
+        #expect(values(.field(.language), items).allSatisfy { $0.status(in: .field(.language)) == nil })
+    }
+
     @Test func dimensionsFollowSectionFields() {
         #expect(FilterDimension.all(for: .books).map(\.title)
                 == ["Status", "Year", "Authors", "Series", "Volume", "Language"])

@@ -73,6 +73,15 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(t.waitForExistence(timeout: 15))
         t.tap()
         XCTAssertTrue(app.navigationBars["TV Shows"].waitForExistence(timeout: 15))
+        // A status with no items shows 0 and opens an empty-state view.
+        let watching = app.buttons["sectionhome.status.watching"]
+        XCTAssertTrue(watching.waitForExistence(timeout: 15))
+        XCTAssertEqual(watching.value as? String, "0")
+        watching.tap()
+        XCTAssertTrue(app.staticTexts["No Items"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Nothing is marked Watching."].exists)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        openAll(in: app)
         XCTAssertTrue(app.staticTexts["No TV Shows Yet"].waitForExistence(timeout: 15))
     }
 
