@@ -109,16 +109,23 @@ final class HomeUITests: XCTestCase {
         let field = app.searchFields["Search All Items"]
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
-        field.typeText("chrono trigger")
+        field.typeText("chrono")
         let result = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Chrono Trigger")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Videogames"].exists || app.staticTexts["VIDEOGAMES"].exists)
-        snapshot(app, named: "01b-Search")
+        // A cover in the grid, not a full-width row.
+        XCTAssertLessThan(result.frame.width, app.windows.firstMatch.frame.width / 2)
+        XCTAssertTrue(app.staticTexts["Videogames"].exists)
+        XCTAssertEqual(app.staticTexts["search.count.videogames"].label, "1")
 
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "chrono trigger".count) + "zzzz")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "chrono".count) + "zzzz")
         let noResults = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "No Results")).firstMatch
         XCTAssertTrue(noResults.waitForExistence(timeout: 15))
+
+        // Many matches, with the keyboard closed, for the screenshot.
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "zzzz".count) + "d\n")
+        XCTAssertTrue(noResults.waitForNonExistence(timeout: 15))
+        snapshot(app, named: "14-Search-Covers")
     }
 
     @MainActor
