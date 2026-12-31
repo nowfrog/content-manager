@@ -20,7 +20,7 @@ struct FiltersView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { closeButton }
             .navigationDestination(for: FilterDimension.self) { dimension in
-                FilterValuesView(dimension: dimension, values: values(for: dimension)) { value in
+                FilterPickList(dimension: dimension, values: values(for: dimension)) { value in
                     filter.select(value, for: dimension)
                     dismiss()
                 }
@@ -47,7 +47,7 @@ struct FiltersView: View {
     }
 }
 
-private struct FilterValuesView: View {
+private struct FilterPickList: View {
     let dimension: FilterDimension
     let values: [FilterValue]
     let pick: (FilterValue) -> Void
@@ -68,8 +68,17 @@ private struct FilterValuesView: View {
                     Text(value.count, format: .number)
                         .foregroundStyle(Color.secondary)
                 } label: {
-                    Text(value.display)
+                    if let status = value.status(in: dimension) {
+                        Label {
+                            Text(value.display)
+                        } icon: {
+                            StatusDot(status: status)
+                        }
                         .foregroundStyle(Color.primary)
+                    } else {
+                        Text(value.display)
+                            .foregroundStyle(Color.primary)
+                    }
                 }
             }
             .accessibilityLabel(value.display)
@@ -91,5 +100,17 @@ private struct FilterValuesView: View {
         .searchable(text: $query,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search \(dimension.title)")
+    }
+}
+
+/// A status's color, beside its name.
+struct StatusDot: View {
+    let status: ItemStatus
+
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .imageScale(.small)
+            .foregroundStyle(status.color)
+            .accessibilityHidden(true)
     }
 }

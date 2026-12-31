@@ -4,7 +4,8 @@ import SwiftUI
 /// The sheet that adds an item to a section or edits one.
 struct ItemEditorView: View {
     enum Mode {
-        case add(CatalogSection)
+        /// With a `status`, the form starts with it instead of the section's default.
+        case add(CatalogSection, status: ItemStatus? = nil)
         case edit(CatalogItem)
     }
 
@@ -27,9 +28,9 @@ struct ItemEditorView: View {
     init(mode: Mode) {
         self.mode = mode
         switch mode {
-        case .add(let section):
+        case .add(let section, let status):
             self.section = section
-            original = ItemDraft(section: section)
+            original = ItemDraft(section: section, status: status)
         case .edit(let item):
             section = item.section
             original = ItemDraft(item: item)
@@ -46,11 +47,6 @@ struct ItemEditorView: View {
                 statusSection
                 ForEach(section.manualFields, id: \.self) { field in
                     fieldSection(field)
-                }
-                Section("Notes") {
-                    TextField("Notes", text: $draft.notes, axis: .vertical)
-                        .lineLimit(3...)
-                        .accessibilityIdentifier("editor.notes")
                 }
             }
             .navigationTitle(navigationTitle)
@@ -203,25 +199,37 @@ struct ItemEditorView: View {
         }
     }
 
-    @ViewBuilder
+    /// Rows rather than a picker: a segmented or menu picker cannot show each status's color.
     private var statusSection: some View {
-        let picker = Picker("Status", selection: $draft.status) {
+        Section("Status") {
             ForEach(section.statuses, id: \.self) { status in
-                Text(status.title).tag(status)
+                statusRow(status)
             }
         }
-        .accessibilityIdentifier("editor.status")
+    }
 
-        if section.statuses.count <= 3 {
-            Section("Status") {
-                picker.pickerStyle(.segmented).labelsHidden()
-            }
-        } else {
-            // The menu row names itself, so no header.
-            Section {
-                picker.pickerStyle(.menu)
+    private func statusRow(_ status: ItemStatus) -> some View {
+        let isSelected = draft.status == status
+        return Button {
+            // Tapping the shown default must not count as picking it: it still follows the year.
+            if !isSelected { draft.status = status }
+        } label: {
+            HStack {
+                Label {
+                    Text(status.title)
+                } icon: {
+                    StatusDot(status: status)
+                }
+                .foregroundStyle(Color.primary)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark").fontWeight(.semibold)
+                }
             }
         }
+        .accessibilityLabel(status.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("editor.status.\(status.rawValue)")
     }
 
     // MARK: - Section fields
@@ -265,7 +273,7 @@ struct ItemEditorView: View {
             defer { isSaving = false }
             do {
                 switch mode {
-                case .add(let section):
+                case .add(let section, _):
                     try await insert(into: section)
                 case .edit(let item):
                     try await draft.apply(to: item, coverStore: .shared)

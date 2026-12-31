@@ -46,30 +46,46 @@ struct GlobalSearchResults: View {
         }
     }
 
+    private let columns = Array(repeating: GridItem(.flexible()), count: 3)
+
     var body: some View {
         let groups = groups
         if groups.isEmpty {
             ContentUnavailableView.search(text: query)
         } else {
-            List {
-                ForEach(groups, id: \.section) { group in
-                    Section(group.section.title) {
-                        ForEach(group.items) { item in
-                            NavigationLink(value: item) {
-                                LabeledContent {
-                                    Text(item.year.displayText)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                } label: {
-                                    Text(item.title)
+            ScrollView {
+                // One grid, not a grid per section: every cell stays lazy.
+                LazyVGrid(columns: columns) {
+                    ForEach(groups, id: \.section) { group in
+                        Section {
+                            ForEach(group.items) { item in
+                                NavigationLink(value: item) {
+                                    GridCover(item: item)
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("search.result.\(item.id.uuidString)")
                             }
-                            .accessibilityIdentifier("search.result.\(item.id.uuidString)")
+                        } header: {
+                            header(group.section, count: group.items.count)
                         }
                     }
                 }
+                .padding()
             }
-            .listStyle(.insetGrouped)
         }
+    }
+
+    private func header(_ section: CatalogSection, count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(section.title)
+                .font(.title3.bold())
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Text("\(count)")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("search.count.\(section.rawValue)")
+        }
+        .padding(.top, 8)
     }
 }

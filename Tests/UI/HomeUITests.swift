@@ -73,7 +73,30 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(t.waitForExistence(timeout: 15))
         t.tap()
         XCTAssertTrue(app.navigationBars["TV Shows"].waitForExistence(timeout: 15))
+        // A status with no items shows 0 and opens an empty-state view.
+        let watching = app.buttons["sectionhome.status.watching"]
+        XCTAssertTrue(watching.waitForExistence(timeout: 15))
+        XCTAssertEqual(watching.value as? String, "0")
+        watching.tap()
+        XCTAssertTrue(app.staticTexts["No Items"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Nothing is marked Watching."].exists)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        openAll(in: app)
         XCTAssertTrue(app.staticTexts["No TV Shows Yet"].waitForExistence(timeout: 15))
+    }
+
+    @MainActor
+    func testEveryTilePushesItsSectionPage() {
+        let app = launch()
+        for (id, label) in zip(ids, labels) {
+            let t = tile(id, in: app)
+            XCTAssertTrue(t.waitForExistence(timeout: 15), "tile \(id) missing")
+            t.tap()
+            let bar = app.navigationBars[label]
+            XCTAssertTrue(bar.waitForExistence(timeout: 15), "tile \(id) did not push its section page")
+            bar.buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Content"].waitForExistence(timeout: 15))
+        }
     }
 
     @MainActor
@@ -86,16 +109,23 @@ final class HomeUITests: XCTestCase {
         let field = app.searchFields["Search All Items"]
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
-        field.typeText("chrono trigger")
+        field.typeText("quest")
         let result = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Chrono Trigger")).firstMatch
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Fixture Quest")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Videogames"].exists || app.staticTexts["VIDEOGAMES"].exists)
-        snapshot(app, named: "01b-Search")
+        // A cover in the grid, not a full-width row.
+        XCTAssertLessThan(result.frame.width, app.windows.firstMatch.frame.width / 2)
+        XCTAssertTrue(app.staticTexts["Videogames"].exists)
+        XCTAssertEqual(app.staticTexts["search.count.videogames"].label, "1")
 
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "chrono trigger".count) + "zzzz")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "quest".count) + "zzzz")
         let noResults = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "No Results")).firstMatch
         XCTAssertTrue(noResults.waitForExistence(timeout: 15))
+
+        // Many matches, with the keyboard closed, for the screenshot.
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "zzzz".count) + "d\n")
+        XCTAssertTrue(noResults.waitForNonExistence(timeout: 15))
+        snapshot(app, named: "14-Search-Covers")
     }
 
     @MainActor

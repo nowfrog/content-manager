@@ -20,14 +20,25 @@ struct LibraryView: View {
         }
         .navigationTitle("Content")
         .navigationBarTitleDisplayMode(.large)
+        // The destinations pushed by value are declared here, at the root of the Library's stack.
+        // Observed on the iOS 26 simulator in CI: a link on the section page that built its screen
+        // itself hung the app, and with a destination declared on the section page the pushed grid
+        // vanished.
+        .navigationDestination(for: CatalogSection.self) { section in
+            SectionHomeView(section: section)
+        }
+        .navigationDestination(for: FilterBrowse.self) { browse in
+            FilterValuesView(section: browse.section, dimension: browse.dimension)
+        }
+        .navigationDestination(for: CatalogScope.self) { scope in
+            SectionView(scope: scope)
+        }
     }
 
     private func column(_ sections: [CatalogSection]) -> some View {
         VStack(spacing: spacing) {
             ForEach(sections) { section in
-                NavigationLink {
-                    SectionView(section: section)
-                } label: {
+                NavigationLink(value: section) {
                     SectionTile(section: section)
                 }
                 .buttonStyle(TilePressStyle())

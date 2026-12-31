@@ -18,6 +18,59 @@ struct CatalogFilterTests {
         CatalogFilter.values(for: dimension, in: items)
     }
 
+    @Test func yearValuesCountMoviesAndShowsTogether() {
+        let items = [item("A", section: .movies, year: .year(2026)), item("B", section: .tvShows, year: .year(2026))]
+        let found = values(.year, items)
+        #expect(found.map(\.key) == ["2026"])
+        #expect(found.map(\.count) == [2])
+    }
+
+    @Test func crossSectionValuesIgnoreCase() {
+        let movie = item("A", section: .movies)
+        movie.directors = ["Ada Vance"]
+        let show = item("B", section: .tvShows)
+        show.directors = ["ada vance"]
+        let found = values(.field(.directors), [movie, show])
+        #expect(found.map(\.display) == ["Ada Vance"])
+        #expect(found.map(\.count) == [2])
+    }
+
+    @Test func releaseDateValuesKeepTBAAndUnassigned() {
+        let items = [
+            item("A", section: .movies, year: .tba), item("B", section: .tvShows, year: .tba),
+            item("C", section: .movies),
+        ]
+        let found = values(.year, items)
+        #expect(found.map(\.display) == ["Unassigned", "TBA"])
+        #expect(found.map(\.count) == [1, 2])
+    }
+
+    @Test func browseDimensionsAndSectionsPerSection() {
+        for section in [CatalogSection.books, .comics, .mangas] {
+            #expect(section.browseDimensions == [.field(.series), .field(.authors), .field(.language), .year])
+            #expect(section.browseDimensions.map { section.browseTitle(for: $0) }
+                    == ["Series", "Author", "Language", "Date Published"])
+            #expect(section.browseSections == [section])
+        }
+        for section in [CatalogSection.movies, .tvShows] {
+            #expect(section.browseDimensions == [.field(.directors), .field(.actors), .year])
+            #expect(section.browseDimensions.map { section.browseTitle(for: $0) }
+                    == ["Directors", "Actors", "Release Date"])
+            #expect(section.browseSections == [.movies, .tvShows])
+        }
+        #expect(CatalogSection.videogames.browseDimensions == [.field(.platform), .year])
+        #expect(CatalogSection.videogames.browseDimensions.map { CatalogSection.videogames.browseTitle(for: $0) }
+                == ["Platform", "Release Date"])
+        #expect(CatalogSection.videogames.browseSections == [.videogames])
+    }
+
+    @Test func onlyStatusValuesCarryAStatus() {
+        // The status is what a value's row takes its color from.
+        let items = [item("A", status: .read, language: "read"), item("B", status: .unread)]
+        #expect(values(.status, items).map { $0.status(in: .status) } == [.unread, .read])
+        #expect(values(.field(.language), items).allSatisfy { $0.status(in: .field(.language)) == nil })
+    }
+
     @Test func dimensionsFollowSectionFields() {
         #expect(FilterDimension.all(for: .books).map(\.title)
                 == ["Status", "Year", "Authors", "Series", "Volume", "Language"])
