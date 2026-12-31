@@ -14,6 +14,15 @@
       },
       "versions": [
         {
+          "version": "0.3.1",
+          "buildVersion": "124",
+          "date": "2026-12-31",
+          "downloadURL": "https://github.com/nowfrog/content-manager/releases/download/v0.3.1/ContentManager-0.3.1-124.ipa",
+          "size": 561928,
+          "localizedDescription": "Content Manager v0.3.1",
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.3.0",
           "buildVersion": "95",
           "date": "2026-12-25",
