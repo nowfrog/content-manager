@@ -62,7 +62,8 @@ struct IGDBProvider: MetadataProvider {
             .replacingOccurrences(of: "\"", with: "\\\"")
         let games: [Game] = try await post(
             "search \"\(text)\"; fields name,first_release_date,cover.image_id,platforms.name,"
-                + "game_localizations.name,game_localizations.region.identifier; limit 20;")
+                + "game_localizations.name,game_localizations.region.identifier,"
+                + "game_localizations.region.name; limit 20;")
         return games.compactMap(\.searchResult)
     }
 
@@ -145,18 +146,23 @@ private struct Game: Decodable {
     struct Localization: Decodable {
         struct Region: Decodable {
             let identifier: String?
+            let name: String?
         }
 
         let name: String?
         let region: Region?
 
+        /// IGDB does not document its region identifiers ("EU", "ja-JP"…), so the known forms
+        /// and the region's name are all accepted, whatever their case.
         var gameRegion: GameRegion? {
-            switch region?.identifier {
-            case "europe": .pal
-            case "north_america": .ntsc
-            case "japan": .japan
-            default: nil
+            let identifier = region?.identifier?.lowercased()
+            let name = region?.name?.lowercased()
+            if ["eu", "europe"].contains(identifier) || name == "europe" { return .pal }
+            if ["ja-jp", "jp", "japan"].contains(identifier) || name == "japan" { return .japan }
+            if ["na", "north_america", "us", "en-us"].contains(identifier) || name == "north america" {
+                return .ntsc
             }
+            return nil
         }
     }
 

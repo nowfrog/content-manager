@@ -43,7 +43,7 @@ struct TMDBProvider: MetadataProvider {
 
     func search(_ query: String) async throws(ProviderError) -> [SearchResult] {
         let page: Page = try await get("/search/\(kind.path)?query=\(query.queryEncoded)&include_adult=false")
-        return page.results.map(\.searchResult)
+        return page.results.compactMap(\.searchResult)
     }
 
     /// `id` is a movie or a show, following `kind`.
@@ -84,11 +84,13 @@ private struct Entry: Decodable {
         (release_date ?? first_air_date).flatMap { ReleaseDay(iso: $0) }
     }
 
-    var searchResult: SearchResult {
+    /// Nil for an entry without a title, which could not be shown.
+    var searchResult: SearchResult? {
+        guard let title = title ?? name, !title.isEmpty else { return nil }
         let release = ReleaseInfo(day: day)
         return SearchResult(
             id: "tmdb:\(id)",
-            title: title ?? name ?? "",
+            title: title,
             year: release.year,
             releaseDay: release.day,
             coverURL: poster_path.flatMap { URL(string: "https://image.tmdb.org/t/p/w342\($0)") },
