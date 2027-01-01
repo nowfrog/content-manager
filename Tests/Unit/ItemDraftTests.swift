@@ -304,4 +304,60 @@ struct ItemDraftTests {
         }
         #expect(item.title == "Dune")
     }
+
+    @Test func releaseDateRoundTripsAndSetsTheYear() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let day = ReleaseDay(year: 2027, month: 12, day: 18)!
+        var draft = ItemDraft(section: .movies, status: .upcoming)
+        draft.title = "Example Movie"
+        draft.yearText = "TBA"
+        draft.setReleaseDay(day)
+        #expect(draft.yearText == "2027")
+
+        let item = try await draft.makeItem(section: .movies, coverStore: store)
+
+        #expect(item.releaseDay == day)
+        #expect(item.year == .year(2027))
+        #expect(ItemDraft(item: item).releaseDay == day)
+
+        // Removing it in the editor removes the stored day.
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        _ = try inserted(item, in: container)
+        var edit = ItemDraft(item: item)
+        edit.releaseDay = nil
+        try await edit.apply(to: item, coverStore: store)
+        #expect(item.releaseDay == nil)
+        #expect(item.year == .year(2027))
+    }
+
+    /// A date in the current year must not turn an untouched Upcoming into the released status,
+    /// which would hide the date again.
+    @Test func settingAReleaseDateKeepsTheStatusUpcoming() {
+        var draft = ItemDraft(section: .movies)
+        draft.yearText = "TBA"
+        #expect(draft.status == .upcoming)
+        draft.setReleaseDay(ReleaseDay(year: 2000, month: 1, day: 2)!)
+        #expect(draft.status == .upcoming)
+        #expect(draft.yearText == "2000")
+    }
+
+    @Test func releaseDateIsKeptWhenTheStatusIsNoLongerUpcoming() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let day = ReleaseDay(year: 2027, month: 12, day: 18)!
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = day
+        _ = try inserted(item, in: container)
+
+        var draft = ItemDraft(item: item)
+        draft.status = .watched
+        draft.yearText = "2026"
+        try await draft.apply(to: item, coverStore: store)
+
+        #expect(item.releaseDay == day)
+        #expect(item.year == .year(2026))
+    }
 }
