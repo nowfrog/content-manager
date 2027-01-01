@@ -150,6 +150,21 @@ struct CatalogFilterTests {
         }
     }
 
+    @Test func filterMergesLongAndShortSpellings() {
+        let items = ["Nintendo 3DS", "3DS", "Example Console"].map { name in
+            let game = item(name, section: .videogames)
+            game.platform = name
+            return game
+        }
+        let found = values(.field(.platform), items)
+        #expect(found.map(\.display) == ["3DS", "Example Console"])
+        #expect(found.map(\.count) == [2, 1])
+
+        var filter = CatalogFilter()
+        filter.select(found[0], for: .field(.platform))
+        #expect(filter.apply(items).map(\.title) == ["Nintendo 3DS", "3DS"])
+    }
+
     @Test func regionValuesUseRegionTitles() {
         let japan = item("A", section: .videogames)
         japan.region = .japan
