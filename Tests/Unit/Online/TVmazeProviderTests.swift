@@ -23,9 +23,10 @@ private func day(_ iso: String) throws -> ReleaseDay {
     let results = try await provider(http).search("Sample Show")
 
     let first = try #require(results.first)
+    let premiered = try day("2025-03-04")
     #expect(first.title == "Sample Show")
     #expect(first.year == .year(2025))
-    #expect(first.releaseDay == (try day("2025-03-04")))
+    #expect(first.releaseDay == premiered)
     #expect(first.coverURL == URL(string: "https://static.example.com/medium/sample-show.jpg"))
     #expect(first.ids.tvmaze == 90001)
     #expect(first.ids.imdb == "tt0000001")
@@ -41,17 +42,18 @@ private func day(_ iso: String) throws -> ReleaseDay {
         "\(base)/shows/90001?embed=episodes": [.init(fixture: "tvmaze/show-embed-episodes.json")],
     ])
     let show = try await provider(http).show(id: 90001)
+    let premiered = try day("2025-03-04")
 
     #expect(show.id == 90001)
     #expect(show.name == "Sample Show")
-    #expect(show.premiered == (try day("2025-03-04")))
+    #expect(show.premiered == premiered)
     #expect(show.status == "Running")
     #expect(show.runtime == 50)
     #expect(show.network == "Example Network")
     #expect(show.updated == 1_798_700_000)
     #expect(show.episodes.count == 3)
     #expect(show.episodes.first == RemoteEpisode(
-        id: 700001, season: 1, number: 1, name: "First Example", airDay: try day("2025-03-04")))
+        id: 700001, season: 1, number: 1, name: "First Example", airDay: premiered))
     #expect(show.episodes[1].number == nil)
     #expect(show.episodes[2].airDay == nil)
 }

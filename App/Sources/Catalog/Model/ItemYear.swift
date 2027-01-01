@@ -2,7 +2,7 @@ import Foundation
 
 /// A release year that may be unknown (`none`) or announced without a date (`tba`).
 /// Order: years ascending, then `tba`, then `none`.
-enum ItemYear: Equatable, Comparable, Sendable {
+enum ItemYear: Hashable, Comparable, Sendable {
     case none
     case year(Int)
     case tba
