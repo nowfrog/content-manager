@@ -3,7 +3,7 @@ import SwiftUI
 /// The platforms shown with a short code and an icon.
 /// Stored values stay as they are: they are converted only for display and filtering.
 enum GamePlatform: String, CaseIterable, Sendable {
-    case gb, gba, gbc, gcn, ios, nes, n3ds, n64, ds, nswitch, nswitch2, pc, ps2, ps3, ps5, psp, snes, wii, wiiu
+    case gb, gba, gbc, gcn, ios, nes, n3ds, n64, ds, nswitch, nswitch2, pc, ps2, ps3, ps4, ps5, psp, snes, wii, wiiu
 
     var code: String {
         switch self {
@@ -21,6 +21,7 @@ enum GamePlatform: String, CaseIterable, Sendable {
         case .pc: "PC"
         case .ps2: "PS2"
         case .ps3: "PS3"
+        case .ps4: "PS4"
         case .ps5: "PS5"
         case .psp: "PSP"
         case .snes: "SNES"
@@ -48,6 +49,7 @@ enum GamePlatform: String, CaseIterable, Sendable {
         case .pc: ["PC (Microsoft Windows)"]
         case .ps2: ["PlayStation 2"]
         case .ps3: ["PlayStation 3"]
+        case .ps4: ["PlayStation 4"]
         case .ps5: ["PlayStation 5"]
         case .psp: ["PlayStation Portable"]
         case .snes: ["Super Nintendo", "Super Nintendo Entertainment System"]
@@ -76,9 +78,11 @@ enum GamePlatform: String, CaseIterable, Sendable {
     }
 }
 
-/// The icon of a stored platform, tinted by the caller; a generic one for an unknown platform.
+/// The logo of a stored platform, tinted by the caller; a generic icon for an unknown platform.
+/// All have the same height; a wordmark is as wide as it needs, up to the space offered.
 struct PlatformIcon: View {
     static let otherImageName = "platform-other"
+    static let height: CGFloat = 24
 
     let stored: String
 
@@ -91,7 +95,7 @@ struct PlatformIcon: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .frame(width: 24, height: 24)
+            .frame(height: Self.height)
             .accessibilityHidden(true)
     }
 }

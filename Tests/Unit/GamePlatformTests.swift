@@ -7,7 +7,7 @@ struct GamePlatformTests {
     @Test func everyCodeInSpecOrder() {
         #expect(GamePlatform.allCases.map(\.code) == [
             "GB", "GBA", "GBC", "GCN", "iOS", "NES", "3DS", "N64", "DS", "Switch", "Switch 2", "PC",
-            "PS2", "PS3", "PS5", "PSP", "SNES", "Wii", "Wii U",
+            "PS2", "PS3", "PS4", "PS5", "PSP", "SNES", "Wii", "Wii U",
         ])
         // A stored code stays as it is.
         for platform in GamePlatform.allCases {
@@ -21,7 +21,7 @@ struct GamePlatformTests {
         ("nintendo gamecube", "GCN"), ("Game Boy Advance", "GBA"), ("Game Boy Color", "GBC"),
         ("Game Boy", "GB"), ("Super Nintendo", "SNES"), ("Super Nintendo Entertainment System", "SNES"),
         ("NES", "NES"), ("Nintendo Entertainment System", "NES"), ("Nintendo 64", "N64"), ("PSP", "PSP"),
-        ("PlayStation Portable", "PSP"), ("PlayStation 2", "PS2"), ("PlayStation 3", "PS3"),
+        ("PlayStation Portable", "PSP"), ("PlayStation 2", "PS2"), ("PlayStation 3", "PS3"), ("PlayStation 4", "PS4"),
         ("PlayStation 5", "PS5"), ("PC", "PC"), ("PC (Microsoft Windows)", "PC"), ("iOS", "iOS"),
         ("Wii", "Wii"), ("Wii U", "Wii U"), ("  NINTENDO   switch ", "Switch"), ("Pláystation 5", "PS5"),
     ])
@@ -39,7 +39,7 @@ struct GamePlatformTests {
     @Test func assetsAreNamedByShortCode() {
         #expect(GamePlatform.allCases.map(\.imageName) == [
             "gb", "gba", "gbc", "gcn", "ios", "nes", "3ds", "n64", "ds", "switch", "switch2", "pc",
-            "ps2", "ps3", "ps5", "psp", "snes", "wii", "wiiu",
+            "ps2", "ps3", "ps4", "ps5", "psp", "snes", "wii", "wiiu",
         ].map { "platform-\($0)" })
     }
 
