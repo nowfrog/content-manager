@@ -39,10 +39,10 @@ import SwiftData
     #expect(item.year == ItemYear.none)
 }
 
-@MainActor @Test func unknownStatusReadsAsTheSectionsFirstStatus() {
+@MainActor @Test func unknownStatusReadsAsTheReleasedStatus() {
     let game = CatalogItem(section: .videogames, title: "X")
     game.statusRaw = "not a status"
-    #expect(game.status == .upcoming)
+    #expect(game.status == .backlog)
     let movie = CatalogItem(section: .movies, title: "X")
     movie.statusRaw = ""
     #expect(movie.status == .didntWatch)

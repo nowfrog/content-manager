@@ -102,15 +102,3 @@ private struct FilterPickList: View {
                     prompt: "Search \(dimension.title)")
     }
 }
-
-/// A status's color, beside its name.
-struct StatusDot: View {
-    let status: ItemStatus
-
-    var body: some View {
-        Image(systemName: "circle.fill")
-            .imageScale(.small)
-            .foregroundStyle(status.color)
-            .accessibilityHidden(true)
-    }
-}

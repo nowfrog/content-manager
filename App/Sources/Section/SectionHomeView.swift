@@ -46,7 +46,7 @@ private struct SectionHomeList: View {
                     scope: CatalogScope(section: section))
                     .accessibilityIdentifier("sectionhome.all")
                 ForEach(section.statuses, id: \.self) { status in
-                    row(status.title, systemImage: "circle.fill", tint: status.color,
+                    row(status.title, systemImage: status.systemImage, tint: status.color,
                         count: counts[status, default: 0],
                         scope: CatalogScope(section: section, status: status))
                         .accessibilityIdentifier("sectionhome.status.\(status.rawValue)")

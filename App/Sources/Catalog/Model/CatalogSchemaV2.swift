@@ -65,8 +65,8 @@ enum CatalogSchemaV2: VersionedSchema {
         }
 
         var status: ItemStatus {
-            // A raw value this version does not know reads as the section's first status.
-            get { ItemStatus(rawValue: statusRaw) ?? section.statuses.first ?? .unread }
+            // A raw value this version does not know reads as the section's released status.
+            get { ItemStatus(rawValue: statusRaw) ?? section.releasedStatus }
             set { statusRaw = newValue.rawValue }
         }
 

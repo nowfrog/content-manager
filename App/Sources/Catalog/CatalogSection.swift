@@ -82,19 +82,26 @@ enum ManualField: String, CaseIterable, Sendable {
 extension CatalogSection {
     var statuses: [ItemStatus] {
         switch self {
-        case .books, .comics, .mangas: [.unread, .beingRead, .read]
-        case .movies: [.didntWatch, .watched]
-        case .tvShows: [.didntWatch, .watching, .watched]
+        case .books, .comics, .mangas: [.upcoming, .unread, .beingRead, .read]
+        case .movies, .tvShows: [.upcoming, .didntWatch, .watching, .watched]
         case .videogames: [.upcoming, .backlog, .playing, .played]
         }
     }
 
+    /// The status of an item that is out and not started yet.
+    var releasedStatus: ItemStatus {
+        switch self {
+        case .books, .comics, .mangas: .unread
+        case .movies, .tvShows: .didntWatch
+        case .videogames: .backlog
+        }
+    }
+
     func defaultStatus(for year: ItemYear, currentYear: Int) -> ItemStatus {
-        guard self == .videogames else { return statuses[0] }
         switch year {
-        case .tba: return .upcoming
-        case .year(let y): return y > currentYear ? .upcoming : .backlog
-        case .none: return .backlog
+        case .tba: .upcoming
+        case .year(let y): y > currentYear ? .upcoming : releasedStatus
+        case .none: releasedStatus
         }
     }
 
