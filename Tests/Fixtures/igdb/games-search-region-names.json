@@ -1,0 +1,12 @@
+[
+  {
+    "id": 93001,
+    "name": "Example Game",
+    "game_localizations": [
+      { "id": 1, "name": "Example Game Europe", "region": { "name": "Europe" } },
+      { "id": 2, "name": "Example Game America", "region": { "identifier": "x-unknown", "name": "north america" } },
+      { "id": 3, "name": "Example Gemu", "region": { "name": "JAPAN" } },
+      { "id": 4, "name": "Example Game Elsewhere", "region": { "identifier": "zh-CN", "name": "China" } }
+    ]
+  }
+]

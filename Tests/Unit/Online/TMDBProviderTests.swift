@@ -97,3 +97,12 @@ private func expectBearerGET(_ http: StubHTTPClient, _ urls: [String]) async {
     #expect(ids.tvdb == 800002)
     await expectBearerGET(http, [url])
 }
+
+@Test func tmdbEmptyIMDbIDIsNil() async throws {
+    let url = "\(base)/tv/92001/external_ids"
+    let http = StubHTTPClient([url: [.init(fixture: "tmdb/tv-external-ids-empty.json")]])
+    let ids = try await TMDBProvider(kind: .tv, token: "test-token", http: http).externalIDs(tvID: 92001)
+
+    #expect(ids.imdb == nil)
+    #expect(ids.tvdb == nil)
+}

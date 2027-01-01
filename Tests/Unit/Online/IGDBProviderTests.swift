@@ -10,7 +10,8 @@ private let start = Date(timeIntervalSince1970: 1_798_761_600)
 
 private func searchBody(_ q: String) -> String {
     "search \"\(q)\"; fields name,first_release_date,cover.image_id,platforms.name,"
-        + "game_localizations.name,game_localizations.region.identifier; limit 20;"
+        + "game_localizations.name,game_localizations.region.identifier,"
+        + "game_localizations.region.name; limit 20;"
 }
 
 private func stub(games: [StubHTTPClient.Response] = [.init(fixture: "igdb/games-search.json")]) -> StubHTTPClient {
@@ -148,4 +149,21 @@ func igdbRefusedCredentialsAreUnauthorized(status: Int) async {
     #expect(await http.urls == [tokenURL, gamesURL])
     #expect(await http.requests.last?.httpMethod == "POST")
     #expect(await bodies(http).last == "fields first_release_date; where id = 93001;")
+}
+
+@Test(arguments: ["igdb/games-search-snake-case-regions.json", "igdb/games-search-region-names.json"])
+func igdbReadsOtherRegionForms(fixture: String) async throws {
+    let results = try await provider(stub(games: [.init(fixture: fixture)])).search("Example Game")
+
+    #expect(results.first?.regionalTitles == [
+        .pal: "Example Game Europe", .ntsc: "Example Game America", .japan: "Example Gemu",
+    ])
+}
+
+@Test func igdbUnknownGameIsNotFound() async {
+    let http = stub(games: [.init(fixture: "igdb/empty.json")])
+
+    await #expect(throws: ProviderError.server(404)) {
+        try await provider(http).releaseInfo(gameID: 93009)
+    }
 }

@@ -122,3 +122,38 @@ private func expectPlainGET(_ http: StubHTTPClient, _ urls: [String]) async {
     }
     #expect(await http.urls == [openSearchURL])
 }
+
+@Test(arguments: [429, 503])
+func bookSearchIsEmptyWhenOnlyTheFallbackIsUnavailable(status: Int) async throws {
+    let http = StubHTTPClient([
+        openSearchURL: [.init(fixture: "openlibrary/empty.json")],
+        googleSearchURL: [.init(status: status)],
+    ])
+
+    #expect(try await books(http).search("Example Book").isEmpty)
+    #expect(await http.urls == [openSearchURL, googleSearchURL])
+}
+
+@Test func bookSearchReportsTheFallbackWhenBothFail() async {
+    let http = StubHTTPClient([
+        openSearchURL: [.init(status: 503)],
+        googleSearchURL: [.init(status: 429)],
+    ])
+
+    await #expect(throws: ProviderError.rateLimited) {
+        try await books(http).search("Example Book")
+    }
+}
+
+@Test func bookSearchDoesNotFallBackWhenCancelled() async {
+    let http = StubHTTPClient(failure: URLError(.cancelled))
+    let search = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        _ = try await books(http).search("Example Book")
+    }
+
+    await #expect(throws: ProviderError.server(0)) {
+        try await search.value
+    }
+    #expect(await http.urls == [openSearchURL])
+}
