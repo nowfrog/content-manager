@@ -1,0 +1,10 @@
+{
+  "page": 1,
+  "results": [
+    { "id": 91001, "title": "Example Movie", "original_title": "Example Movie", "release_date": "2027-12-18", "poster_path": "/example-movie.jpg" },
+    { "id": 91002, "title": "Untitled Example", "release_date": "", "poster_path": null },
+    { "id": 91003, "title": "Example Without Date" }
+  ],
+  "total_pages": 1,
+  "total_results": 3
+}
