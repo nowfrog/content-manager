@@ -130,9 +130,8 @@ func igdbRefusedCredentialsAreUnauthorized(status: Int) async {
     #expect(first.coverURL == URL(string: "https://images.igdb.com/igdb/image/upload/t_cover_big/co0000x.jpg"))
     #expect(first.platforms == ["Nintendo Switch", "PlayStation 5"])
     #expect(first.ids == OnlineIDs(igdb: 93001))
-    #expect(first.regionalTitles == [
-        .pal: "Example Game Europe", .ntsc: "Example Game America", .japan: "Example Gemu",
-    ])
+    // IGDB has no North American region: the NTSC-U title is the game's own name. Korea is ignored.
+    #expect(first.regionalTitles == [.pal: "Example Game Europe", .japan: "Example Gemu"])
     #expect(results[1].year == .tba)
     #expect(results[1].releaseDay == nil)
     #expect(results[1].coverURL == nil)

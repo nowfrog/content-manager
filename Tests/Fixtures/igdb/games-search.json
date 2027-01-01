@@ -9,12 +9,11 @@
       { "id": 2, "name": "PlayStation 5" }
     ],
     "game_localizations": [
-      { "id": 1, "name": "Example Game Europe", "region": { "id": 1, "identifier": "EU" } },
-      { "id": 2, "name": "Example Game America", "region": { "id": 2, "identifier": "NA" } },
-      { "id": 3, "name": "Example Gemu", "region": { "id": 3, "identifier": "ja-JP" } },
-      { "id": 4, "name": "Example Game Elsewhere", "region": { "id": 4, "identifier": "ko-KR" } },
-      { "id": 5, "region": { "id": 1, "identifier": "EU" } },
-      { "id": 6, "name": "Example Game Nowhere" }
+      { "id": 1, "name": "Example Game Europe", "region": { "id": 4, "identifier": "EU", "name": "Europe" } },
+      { "id": 2, "name": "Example Gemu", "region": { "id": 3, "identifier": "ja-JP", "name": "Japan" } },
+      { "id": 3, "name": "Example Game Elsewhere", "region": { "id": 2, "identifier": "ko-KR", "name": "Korea" } },
+      { "id": 4, "region": { "id": 4, "identifier": "EU", "name": "Europe" } },
+      { "id": 5, "name": "Example Game Nowhere" }
     ]
   },
   { "id": 93002, "name": "Undated Example" }

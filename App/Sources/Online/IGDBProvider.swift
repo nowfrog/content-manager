@@ -152,8 +152,8 @@ private struct Game: Decodable {
         let name: String?
         let region: Region?
 
-        /// IGDB does not document its region identifiers ("EU", "ja-JP"…), so the known forms
-        /// and the region's name are all accepted, whatever their case.
+        /// IGDB's regions are "EU", "ja-JP" and "ko-KR", with no North American one: there the
+        /// game's own name applies. The other spellings are accepted in case that changes.
         var gameRegion: GameRegion? {
             let identifier = region?.identifier?.lowercased()
             let name = region?.name?.lowercased()
