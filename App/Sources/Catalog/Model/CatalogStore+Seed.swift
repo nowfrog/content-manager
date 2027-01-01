@@ -121,6 +121,84 @@ extension CatalogStore {
         try context.save()
     }
 
+    /// A small invented catalog that shows episodes and release days, for UI tests and screenshots:
+    /// four TV shows ("Sample Show" has 13 episodes, 6 watched), an Upcoming movie with a release day,
+    /// an Upcoming game with only a year, an Upcoming TBA book and a backlog game.
+    @MainActor
+    static func seedShowcase(into context: ModelContext) {
+        var index = 0
+        func add(_ section: CatalogSection, _ title: String, _ year: ItemYear, _ status: ItemStatus,
+                 tvmazeID: Int? = nil, tvShowStatus: String? = nil, directors: [String] = [],
+                 platform: String = "", region: GameRegion? = nil) -> CatalogItem {
+            let item = CatalogItem(section: section, title: title)
+            item.year = year
+            item.status = status
+            item.tvmazeID = tvmazeID
+            item.tvShowStatus = tvShowStatus
+            item.directors = directors
+            item.platform = platform
+            item.region = region
+            item.dateAdded = Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 3600)
+            index += 1
+            context.insert(item)
+            return item
+        }
+        /// Adds an episode; `weeksAfter` dates it that many weeks after `firstDay`, nil leaves it undated.
+        func episode(_ show: CatalogItem, _ season: Int, _ number: Int, firstDay: String? = nil,
+                     weeksAfter: Int = 0, watched: Bool = false) {
+            var airDate: String?
+            if let firstDay {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = TimeZone(identifier: "UTC")!
+                let formatter = DateFormatter()
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+                if let start = formatter.date(from: firstDay),
+                   let day = calendar.date(byAdding: .day, value: 7 * weeksAfter, to: start) {
+                    airDate = formatter.string(from: day)
+                }
+            }
+            let episode = TVEpisode(season: season, number: number, title: "Episode \(number)",
+                                    airDateISO: airDate, watched: watched)
+            context.insert(episode)
+            episode.show = show
+        }
+
+        let sample = add(.tvShows, "Sample Show", .year(2025), .watching, tvmazeID: 90001, tvShowStatus: "Running",
+                         directors: ["Sample Director"])
+        sample.tvRuntime = 50
+        sample.tvNetwork = "Example Network"
+        for number in 1...10 {
+            episode(sample, 1, number, firstDay: "2025-01-06", weeksAfter: number - 1, watched: number <= 6)
+        }
+        episode(sample, 2, 1, firstDay: "2027-03-17")
+        episode(sample, 2, 2)
+        episode(sample, 2, 3)
+
+        let caughtUp = add(.tvShows, "Caught Up Show", ItemYear.none, .watching, tvmazeID: 90002,
+                           tvShowStatus: "Running")
+        for number in 1...4 {
+            episode(caughtUp, 1, number, firstDay: "2024-03-04", weeksAfter: number - 1, watched: true)
+        }
+        episode(caughtUp, 2, 1)
+
+        _ = add(.tvShows, "Unlinked Show", ItemYear.none, .watching)
+
+        let finished = add(.tvShows, "Finished Show", ItemYear.none, .watched, tvmazeID: 90003,
+                           tvShowStatus: "Ended")
+        for number in 1...3 {
+            episode(finished, 1, number, firstDay: "2023-09-05", weeksAfter: number - 1, watched: true)
+        }
+
+        let movie = add(.movies, "Example Movie", .year(2027), .upcoming, directors: ["Example Director"])
+        movie.releaseDay = ReleaseDay(year: 2027, month: 12, day: 18)
+        _ = add(.videogames, "Example Game", .year(2027), .upcoming)
+        _ = add(.books, "Sample Book", .tba, .upcoming)
+        _ = add(.videogames, "Example Racer", ItemYear.none, .backlog, platform: "Nintendo 3DS", region: .ntsc)
+    }
+
     /// Two made-up issues, inserted oldest first. Only for UI tests.
     @MainActor
     static func seedIssues(into context: ModelContext) {

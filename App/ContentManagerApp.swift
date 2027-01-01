@@ -12,6 +12,7 @@ struct ContentManagerApp: App {
         let store = KeychainSecretStore()
         var inMemory = false
         var seed = false
+        var showcase = false
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-resetKeychainForUITests") {
@@ -29,6 +30,7 @@ struct ContentManagerApp: App {
         }
         // Sample data only ever goes into the in-memory catalog, never into the stored one.
         seed = inMemory && args.contains("-seedSampleCatalog")
+        showcase = inMemory && args.contains("-seedShowcase")
         if args.contains("-uiTestingResetStore") { CatalogStore.deletePersistentStore() }
         #endif
         // Comic Vine was removed in 0.2.0: drop its leftover key. Runs on every launch; harmless.
@@ -55,6 +57,15 @@ struct ContentManagerApp: App {
                         assertionFailure("Could not seed the sample covers: \(error)")
                     }
                 }
+            }
+        }
+        // The invented showcase catalog, likewise only into the in-memory catalog.
+        if showcase, case .success(let c) = result {
+            CatalogStore.seedShowcase(into: c.mainContext)
+            do {
+                try c.mainContext.save()
+            } catch {
+                assertionFailure("Could not save the showcase catalog: \(error)")
             }
         }
         // Made-up issues for UI tests, likewise only into the in-memory catalog.
