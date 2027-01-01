@@ -159,12 +159,13 @@ struct ItemDetailView: View {
     // MARK: - Fields
 
     private struct FilledField: Identifiable {
-        let id: ManualField
+        let id: String
+        let title: String
         let value: String
     }
 
     private var filledFields: [FilledField] {
-        item.section.manualFields.compactMap { field -> FilledField? in
+        var rows = item.section.manualFields.compactMap { field -> FilledField? in
             let value = switch field {
             case .authors: item.authors.joined(separator: ", ")
             case .series: item.series
@@ -175,8 +176,13 @@ struct ItemDetailView: View {
             case .platform: item.platform
             case .region: item.region?.title ?? ""
             }
-            return value.isEmpty ? nil : FilledField(id: field, value: value)
+            return value.isEmpty ? nil : FilledField(id: field.rawValue, title: field.title, value: value)
         }
+        let release = ReleaseText.text(for: item, today: AppDay.today())
+        if !release.isEmpty {
+            rows.append(FilledField(id: "releaseDate", title: item.section.browseTitle(for: .year), value: release))
+        }
+        return rows
     }
 
     @ViewBuilder
@@ -186,11 +192,11 @@ struct ItemDetailView: View {
             card {
                 ForEach(rows) { row in
                     if row.id != rows.first?.id { Divider() }
-                    LabeledContent(row.id.title) {
+                    LabeledContent(row.title) {
                         Text(row.value).multilineTextAlignment(.trailing)
                     }
                     .padding(.vertical, 14)
-                    .accessibilityIdentifier("detail.field.\(row.id.rawValue)")
+                    .accessibilityIdentifier("detail.field.\(row.id)")
                 }
             }
         }

@@ -15,6 +15,8 @@ struct ItemDraft: Equatable {
     var directors: [String] = []
     var actors: [String] = []
     var region: GameRegion?
+    /// Shown, and stored, only while the status is Upcoming.
+    var releaseDay: ReleaseDay?
     /// A newly picked image, stored when the draft is saved.
     var pendingCoverData: Data?
     var removeCover = false
@@ -53,6 +55,15 @@ struct ItemDraft: Equatable {
         directors = item.directors
         actors = item.actors
         region = item.region
+        releaseDay = item.releaseDay
+    }
+
+    /// Sets the day picked in the editor, and the year to its year.
+    mutating func setReleaseDay(_ day: ReleaseDay) {
+        // The new year must not move an untouched status off Upcoming, hiding the day.
+        chosenStatus = status
+        releaseDay = day
+        yearText = ItemYear.year(day.year).displayText
     }
 
     var titleMessage: String? {
@@ -155,6 +166,11 @@ struct ItemDraft: Equatable {
         item.directors = Self.normalized(directors)
         item.actors = Self.normalized(actors)
         item.region = region
+        // Otherwise a stored day stays as it is.
+        if status == .upcoming {
+            item.releaseDay = releaseDay
+            if let releaseDay { item.year = .year(releaseDay.year) }
+        }
     }
 
     /// Trimmed, with each run of whitespace turned into one space.

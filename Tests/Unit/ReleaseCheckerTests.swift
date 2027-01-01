@@ -138,14 +138,13 @@ struct ReleaseCheckerTests {
         let movie = upcoming(.movies, "Example Movie", day: "2026-12-31")
         try context.save()
         struct SaveFailed: Error {}
-        var failures = 1
-        let failing = ReleaseChecker(context: context, notifier: notifier, defaults: defaults) { context in
-            if failures > 0 {
-                failures -= 1
-                throw SaveFailed()
-            }
+        final class SaveCounter { var count = 0 }
+        let saves = SaveCounter()
+        let failing = ReleaseChecker(context: context, notifier: notifier, defaults: defaults, save: { context in
+            saves.count += 1
+            if saves.count == 1 { throw SaveFailed() }
             try context.save()
-        }
+        })
 
         await #expect(throws: SaveFailed.self) { try await failing.run(today: tvToday) }
 
