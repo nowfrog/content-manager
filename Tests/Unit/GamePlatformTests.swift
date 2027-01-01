@@ -58,13 +58,23 @@ struct GamePlatformTests {
             #expect(image.renderingMode == .alwaysTemplate, "\(name) can't be tinted")
             // A template shows only its shape: neither nothing nor a filled square.
             let alphas = try alphas(of: image)
-            #expect(alphas.contains { $0 > 127 }, "\(name) is blank")
-            #expect(alphas.contains { $0 < 128 }, "\(name) is a solid block")
+            let opaque = alphas.indices.filter { alphas[$0] > 127 }
+            guard !opaque.isEmpty else {
+                Issue.record("\(name) is blank")
+                continue
+            }
+            // Within the box the shape spans, part must stay see-through.
+            let columns = opaque.map { $0 % side }, rows = opaque.map { $0 / side }
+            let box = (columns.max()! - columns.min()! + 1) * (rows.max()! - rows.min()! + 1)
+            let seeThrough = Double(box - opaque.count) / Double(box)
+            #expect(seeThrough >= 0.1, "\(name) is a solid block")
         }
     }
 
+    /// The side of the square the icons are measured in: fine enough for the narrow gaps between shapes.
+    private let side = 512
+
     private func alphas(of image: UIImage) throws -> [UInt8] {
-        let side = 96
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         try pixels.withUnsafeMutableBytes { buffer in
             let context = try #require(CGContext(
