@@ -15,23 +15,27 @@ struct EpisodeSync {
     private let provider: any EpisodeProvider
     private let context: ModelContext
     private let notifier: any LocalNotifier
+    private let save: @MainActor (ModelContext) throws -> Void
 
-    init(provider: any EpisodeProvider, context: ModelContext, notifier: any LocalNotifier) {
+    /// `save` stores the context; tests replace it to make saving fail.
+    init(provider: any EpisodeProvider, context: ModelContext, notifier: any LocalNotifier,
+         save: @escaping @MainActor (ModelContext) throws -> Void = { try $0.save() }) {
         self.provider = provider
         self.context = context
         self.notifier = notifier
+        self.save = save
     }
 
     /// Fetches the linked show and applies it. Does nothing for a show with no TVmaze id.
-    /// A failed fetch (cancellation included) changes nothing.
+    /// A failed fetch (cancellation included) changes nothing. If the result cannot be saved, it
+    /// is rolled back, an "online" issue tells the user, and nothing is posted.
     func sync(_ show: CatalogItem, today: ReleaseDay) async throws(ProviderError) {
         guard let id = show.tvmazeID else { return }
         let details = try await provider.show(id: id)
         // The show can have been deleted or relinked while the request was out.
         guard isLive(show), show.tvmazeID == id else { return }
         let notifications = apply(details, to: show, today: today)
-        save()
-        for notification in notifications { await notifier.post(notification) }
+        await commit(show, posting: notifications)
     }
 
     /// Links the show to `tvmazeID`, syncs it and closes its "unmatched" issues. If the fetch
@@ -44,18 +48,21 @@ struct EpisodeSync {
             show.episodes.removeAll()
             for episode in old { context.delete(episode) }
         }
+        if show.tvmazeID != tvmazeID {
+            // Another show: its first sync again.
+            show.tvmazeUpdated = nil
+        }
         show.tvmazeID = tvmazeID
         let notifications = apply(details, to: show, today: today)
-        closeUnmatchedIssues(of: show)
-        save()
-        for notification in notifications { await notifier.post(notification) }
+        await commit(show, posting: notifications) { try closeUnmatchedIssues(of: show) }
     }
 
     // MARK: - Applying
 
     /// Updates the show from `details` and returns the notifications to post.
     private func apply(_ details: ShowDetails, to show: CatalogItem, today: ReleaseDay) -> [LocalNotification] {
-        let isFirstSync = show.episodes.isEmpty
+        // Never synced: a show TVmaze lists with no episodes yet has its stamp after the first sync.
+        let isFirstSync = show.tvmazeUpdated == nil && show.episodes.isEmpty
         let before = ShowProgress(show: show, today: today)
         let topSeasonBefore = show.episodes.map(\.season).max()
 
@@ -71,16 +78,17 @@ struct EpisodeSync {
             show, before: isFirstSync ? nil : before, topSeasonBefore: topSeasonBefore, today: today)
     }
 
-    /// Matches remote episodes to stored ones by TVmaze id, then by season and number, keeping
-    /// `watched`. Inserts the new ones and deletes the ones TVmaze no longer lists. Episodes with
-    /// no number (specials) are skipped.
+    /// Matches remote episodes to stored ones by TVmaze id, then, for stored episodes that have no
+    /// TVmaze id, by season and number, keeping `watched`. Inserts the new ones and deletes the
+    /// ones TVmaze no longer lists. Episodes with no number (specials) are skipped.
     private func upsert(_ remote: [RemoteEpisode], into show: CatalogItem) {
         let numbered = remote.compactMap { episode in episode.number.map { (episode, $0) } }
         var byID: [Int: TVEpisode] = [:]
         var byCode: [EpisodeCode: TVEpisode] = [:]
         for episode in show.episodes {
             if let id = episode.tvmazeID, byID[id] == nil { byID[id] = episode }
-            if byCode[episode.code] == nil { byCode[episode.code] = episode }
+            // An episode with an id TVmaze no longer lists is gone, whatever its code.
+            if episode.tvmazeID == nil, byCode[episode.code] == nil { byCode[episode.code] = episode }
         }
 
         var used = Set<ObjectIdentifier>()
@@ -88,10 +96,8 @@ struct EpisodeSync {
             guard let episode, used.insert(ObjectIdentifier(episode)).inserted else { return nil }
             return episode
         }
-        // Ids first, so a code fallback never takes an episode another remote one has by id.
-        var targets = numbered.map { remote, _ in claim(byID[remote.id]) }
-        for (index, (remote, number)) in numbered.enumerated() where targets[index] == nil {
-            targets[index] = claim(byCode[EpisodeCode(season: remote.season, number: number)])
+        let targets = numbered.map { remote, number in
+            claim(byID[remote.id]) ?? claim(byCode[EpisodeCode(season: remote.season, number: number)])
         }
 
         let gone = show.episodes.filter { !used.contains(ObjectIdentifier($0)) }
@@ -174,26 +180,62 @@ struct EpisodeSync {
 
     // MARK: - Storing
 
-    private func closeUnmatchedIssues(of show: CatalogItem) {
-        let kind = "unmatched"
+    /// The detail of the issue that says a sync could not be stored.
+    static let saveFailedDetail = "Couldn't save the episodes from TVmaze."
+
+    /// Runs `changes`, saves, and only then posts `notifications`. On failure everything unsaved is
+    /// rolled back and an "online" issue about the show is recorded instead; the next successful
+    /// save of the show closes it.
+    private func commit(_ show: CatalogItem, posting notifications: [LocalNotification],
+                        changes: () throws -> Void = {}) async {
         do {
-            let issues = try context.fetch(FetchDescriptor<CatalogIssue>(predicate: #Predicate { $0.kind == kind }))
-            for issue in issues where issue.concerns(show) { context.delete(issue) }
+            try changes()
+            try closeSaveFailures(of: show)
+            try save(context)
         } catch {
-            Self.log.error("Could not read issues: \(String(describing: error), privacy: .public)")
+            Self.log.error("Could not save episodes: \(String(describing: error), privacy: .public)")
+            context.rollback()
+            recordSaveFailure(of: show)
+            return
         }
+        for notification in notifications { await notifier.post(notification) }
+    }
+
+    private func recordSaveFailure(of show: CatalogItem) {
+        do {
+            if try saveFailureIssues(of: show).isEmpty {
+                context.insert(CatalogIssue(kind: "online", title: show.title, detail: Self.saveFailedDetail,
+                                            itemID: show.id))
+                try save(context)
+            }
+        } catch {
+            // Storage itself is failing: there is nowhere left to record it.
+            context.rollback()
+            Self.log.fault("Could not record the failed save: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// A sync that saves resolves the issues of earlier ones that could not.
+    private func closeSaveFailures(of show: CatalogItem) throws {
+        for issue in try saveFailureIssues(of: show) { context.delete(issue) }
+    }
+
+    private func saveFailureIssues(of show: CatalogItem) throws -> [CatalogIssue] {
+        let itemID: UUID? = show.id
+        let kind = "online"
+        let detail = Self.saveFailedDetail
+        return try context.fetch(FetchDescriptor<CatalogIssue>(predicate: #Predicate {
+            $0.kind == kind && $0.itemID == itemID && $0.detail == detail
+        }))
+    }
+
+    private func closeUnmatchedIssues(of show: CatalogItem) throws {
+        let kind = "unmatched"
+        let issues = try context.fetch(FetchDescriptor<CatalogIssue>(predicate: #Predicate { $0.kind == kind }))
+        for issue in issues where issue.concerns(show) { context.delete(issue) }
     }
 
     private func isLive(_ show: CatalogItem) -> Bool {
         !show.isDeleted && show.modelContext != nil
-    }
-
-    private func save() {
-        do {
-            try context.save()
-        } catch {
-            // The changes stay in the context, and its autosave tries again.
-            Self.log.error("Could not save episodes: \(String(describing: error), privacy: .public)")
-        }
     }
 }

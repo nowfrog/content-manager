@@ -130,6 +130,21 @@ import Testing
         #expect(watchedCodes(show) == ["S01E03"])
     }
 
+    @Test func codeFallbackSkipsEpisodesWithAnotherTVmazeID() async throws {
+        let show = makeShow(context)
+        provider.set(showDetails(episodes: [remoteEp(1, 1, "2026-12-01", id: 7), remoteEp(1, 2, "2026-12-08", id: 8)]))
+        try await sync.sync(show, today: tvToday)
+        try ShowTicks.setWatched(#require(findEpisode(show, "S01E02")), true, today: tvToday)
+
+        // TVmaze replaced episode 8 with a new episode 9 at the same code: the tick does not move.
+        provider.set(showDetails(episodes: [remoteEp(1, 1, "2026-12-01", id: 7), remoteEp(1, 2, "2026-12-08", id: 9)]))
+        try await sync.sync(show, today: tvToday)
+
+        #expect(show.episodes.count == 2)
+        #expect(findEpisode(show, "S01E02")?.tvmazeID == 9)
+        #expect(watchedCodes(show).isEmpty)
+    }
+
     @Test func syncRemovesEpisodesTVmazeNoLongerHas() async throws {
         let show = makeShow(context)
         provider.set(showDetails(episodes: seasonOne(3, aired: 3)))
@@ -291,6 +306,55 @@ import Testing
         #expect(await notifier.posted.count == 1)
     }
 
+    @Test func showAnnouncedWithNoEpisodesNotifiesWhenTheFirstAirs() async throws {
+        let show = makeShow(context)
+        provider.set(showDetails(episodes: []))
+        try await sync.sync(show, today: tvToday)
+        #expect(show.episodes.isEmpty)
+        #expect(await notifier.posted.isEmpty)
+
+        provider.set(showDetails(episodes: [remoteEp(1, 1, "2026-12-31"), remoteEp(1, 2, "2027-01-07")]))
+        try await sync.sync(show, today: tvToday)
+
+        #expect(await notifier.posted == [
+            LocalNotification(id: "episode.\(show.id.uuidString).S01E01", title: "Sample Show", body: "S01E01 is out."),
+        ])
+    }
+
+    @Test func aFailedSaveRollsBackRecordsAnIssueAndPostsNothing() async throws {
+        let show = makeShow(context, status: .upcoming)
+        try context.save()
+        provider.set(showDetails(episodes: [remoteEp(1, 1, "2026-12-30")]))
+        let saves = SaveCounter()
+        let failingOnce = EpisodeSync(provider: provider, context: context, notifier: notifier, save: { context in
+            saves.count += 1
+            if saves.count == 1 { throw CocoaError(.fileWriteOutOfSpace) }
+            try context.save()
+        })
+
+        try await failingOnce.sync(show, today: tvToday)
+
+        #expect(await notifier.posted.isEmpty)
+        // The store has the show as it was, plus the issue.
+        let stored = ModelContext(container)
+        let storedShow = try #require(try stored.fetch(FetchDescriptor<CatalogItem>()).first)
+        #expect(storedShow.status == .upcoming)
+        #expect(storedShow.episodes.isEmpty)
+        #expect(try stored.fetchCount(FetchDescriptor<TVEpisode>()) == 0)
+        let issues = try stored.fetch(FetchDescriptor<CatalogIssue>())
+        #expect(issues.count == 1)
+        #expect(issues.first?.kind == "online")
+        #expect(issues.first?.itemID == show.id)
+        #expect(issues.first?.title == "Sample Show")
+        #expect(issues.first?.detail == EpisodeSync.saveFailedDetail)
+
+        // The next sync that saves moves the show, notifies and closes the issue.
+        try await sync.sync(show, today: tvToday)
+        #expect(show.status == .didntWatch)
+        #expect(await notifier.posted.count == 1)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<CatalogIssue>()) == 0)
+    }
+
     @Test func notificationsOffPostsNothingButStatusStillMoves() async throws {
         let show = makeShow(context, status: .upcoming)
         provider.set(showDetails(episodes: [remoteEp(1, 1, "2026-12-30")]))
@@ -309,7 +373,9 @@ import Testing
     }
 
     @Test func preferenceDefaultsToOn() throws {
-        let defaults = try #require(UserDefaults(suiteName: "EpisodeSyncTests.\(UUID().uuidString)"))
+        let suite = "EpisodeSyncTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         #expect(NotificationPreferences.isEnabled(defaults))
         defaults.set(false, forKey: NotificationPreferences.key)
         #expect(!NotificationPreferences.isEnabled(defaults))
@@ -342,12 +408,14 @@ import Testing
 
     @Test func aFailedLinkLeavesTheShowAsItWas() async throws {
         let show = makeShow(context, linked: false)
+        context.insert(CatalogIssue(kind: "unmatched", title: "Sample Show", detail: "Not found on TVmaze"))
         provider.fail(with: .offline)
         let sync = self.sync
         await #expect(throws: ProviderError.offline) {
             try await sync.link(show, to: 42, today: tvToday)
         }
         #expect(show.tvmazeID == nil)
+        #expect(try context.fetch(FetchDescriptor<CatalogIssue>()).map(\.kind) == ["unmatched"])
     }
 
     @Test func relinkingToAnotherShowReplacesItsEpisodes() async throws {
@@ -362,4 +430,9 @@ import Testing
         #expect(show.episodes.map(\.tvmazeID) == [90])
         #expect(watchedCodes(show).isEmpty)
     }
+}
+
+/// How many times a test's save ran.
+@MainActor private final class SaveCounter {
+    var count = 0
 }
