@@ -55,6 +55,12 @@ struct CatalogExporter {
 
     private static func archived(_ item: CatalogItem) -> ArchivedItem {
         let hasTV = item.section == .tvShows || item.tvNextEpisode != nil || item.tvAllAiredWatched
+        let show = ArchivedShow(status: item.tvShowStatus, runtime: item.tvRuntime, network: item.tvNetwork,
+                                tvmazeUpdated: item.tvmazeUpdated)
+        let episodes = item.episodes.sorted { $0.code < $1.code }.map {
+            ArchivedEpisode(tvmazeID: $0.tvmazeID, season: $0.season, number: $0.number, title: $0.title,
+                            airDate: $0.airDateISO, watched: $0.watched)
+        }
         return ArchivedItem(
             id: item.id, section: item.sectionRaw, title: item.title, year: item.year, status: item.statusRaw,
             notes: item.notes, dateAdded: item.dateAdded, cover: nil, authors: item.authors, series: item.series,
@@ -63,7 +69,10 @@ struct CatalogExporter {
             externalIDs: ArchivedItem.ExternalIDs(tmdb: item.tmdbID, imdb: item.imdbID, tvmaze: item.tvmazeID,
                                                   igdb: item.igdbID, isbn: item.isbn),
             tv: hasTV ? ArchivedItem.TVProgress(nextEpisode: item.tvNextEpisode,
-                                                allAiredWatched: item.tvAllAiredWatched) : nil)
+                                                allAiredWatched: item.tvAllAiredWatched) : nil,
+            releaseDate: item.releaseDay?.iso,
+            show: show == ArchivedShow() ? nil : show,
+            episodes: episodes)
     }
 
     /// Returns the zip and the titles of the items whose cover is not in it.
