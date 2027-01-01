@@ -28,6 +28,19 @@ struct ImportPlan: Sendable {
         var isbn: String?
         var tvNextEpisode: String?
         var tvAllAiredWatched: Bool
+        var releaseDay: ReleaseDay?
+        var show: ArchivedShow?
+        var episodes: [PlannedEpisode]
+    }
+
+    /// An episode ready to become a `TVEpisode`.
+    struct PlannedEpisode: Sendable, Equatable {
+        var tvmazeID: Int?
+        var season: Int
+        var number: Int
+        var title: String
+        var airDate: ReleaseDay?
+        var watched: Bool
     }
 
     var items: [PlannedItem]
@@ -41,8 +54,9 @@ struct ImportPlan: Sendable {
 
         for archived in archive.items {
             let title = ItemDraft.normalized(archived.title)
-            func report(_ detail: String) {
-                plan.issues.append(ArchivedIssue(kind: "import", title: title, detail: detail))
+            /// `itemID` is nil for an item that is skipped.
+            func report(_ detail: String, itemID: UUID? = nil) {
+                plan.issues.append(ArchivedIssue(kind: "import", title: title, detail: detail, itemID: itemID))
             }
 
             guard !title.isEmpty else {
@@ -61,7 +75,7 @@ struct ImportPlan: Sendable {
             var year = archived.year
             // The editor's rule for what a year is.
             if ItemYear.parse(year.displayText) == nil {
-                report("Invalid year for '\(title)' — left empty.")
+                report("Invalid year for '\(title)' — left empty.", itemID: archived.id)
                 year = ItemYear.none
             }
 
@@ -70,19 +84,27 @@ struct ImportPlan: Sendable {
                 status = known
             } else {
                 status = section.defaultStatus(for: year, currentYear: currentYear)
-                report("Unknown status '\(archived.status)' for '\(title)' — set to \(status.title).")
+                report("Unknown status '\(archived.status)' for '\(title)' — set to \(status.title).",
+                       itemID: archived.id)
             }
 
             var region: GameRegion?
             if section == .videogames, let raw = archived.region {
                 region = GameRegion(rawValue: raw)
-                if region == nil { report("Unknown region '\(raw)' for '\(title)' — left empty.") }
+                if region == nil {
+                    report("Unknown region '\(raw)' for '\(title)' — left empty.", itemID: archived.id)
+                }
             }
 
             var coverPath = archived.cover
             if let path = coverPath, !isCover(path, of: archived.id) {
-                report("Couldn't use the cover of '\(title)'.")
+                report("Couldn't use the cover of '\(title)'.", itemID: archived.id)
                 coverPath = nil
+            }
+
+            let releaseDay = archived.releaseDate.flatMap(ReleaseDay.init(iso:))
+            if archived.releaseDate != nil, releaseDay == nil {
+                report("Invalid release date for '\(title)' — left empty.", itemID: archived.id)
             }
 
             plan.items.append(PlannedItem(
@@ -108,9 +130,26 @@ struct ImportPlan: Sendable {
                 igdbID: archived.externalIDs.igdb,
                 isbn: optionalText(archived.externalIDs.isbn),
                 tvNextEpisode: optionalText(archived.tv?.nextEpisode),
-                tvAllAiredWatched: archived.tv?.allAiredWatched ?? false))
+                tvAllAiredWatched: archived.tv?.allAiredWatched ?? false,
+                releaseDay: releaseDay,
+                show: archived.show,
+                episodes: section == .tvShows ? episodes(archived.episodes) : []))
         }
         return plan
+    }
+
+    /// Of two episodes with the same season and number, the first is kept.
+    private static func episodes(_ archived: [ArchivedEpisode]) -> [PlannedEpisode] {
+        var codes: Set<EpisodeCode> = []
+        return archived.compactMap { episode in
+            guard codes.insert(EpisodeCode(season: episode.season, number: episode.number)).inserted else {
+                return nil
+            }
+            return PlannedEpisode(tvmazeID: episode.tvmazeID, season: episode.season, number: episode.number,
+                                  title: ItemDraft.normalized(episode.title),
+                                  airDate: episode.airDate.flatMap(ReleaseDay.init(iso:)),
+                                  watched: episode.watched)
+        }
     }
 
     /// Whether the path is exactly `covers/<id>.<ext>`, so it names nothing but this item's cover.
