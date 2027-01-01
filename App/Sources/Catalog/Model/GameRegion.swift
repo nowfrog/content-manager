@@ -6,8 +6,8 @@ enum GameRegion: String, Codable, CaseIterable, Sendable {
     var title: String {
         switch self {
         case .pal: "PAL"
-        case .ntsc: "NTSC"
-        case .japan: "JAPAN"
+        case .ntsc: "NTSC-U"
+        case .japan: "NTSC-J"
         }
     }
 }
