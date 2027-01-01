@@ -1,4 +1,5 @@
 import Testing
+import UIKit
 @testable import ContentManager
 
 @MainActor
@@ -36,21 +37,24 @@ struct GamePlatformTests {
     }
 
     @Test func assetsAreNamedByShortCode() {
-        #expect(GamePlatform.allCases.map(\.imageName) == GamePlatform.allCases.map { "platform-\($0.code)" })
-        #expect(GamePlatform.nswitch2.imageName == "platform-Switch 2")
+        #expect(GamePlatform.allCases.map(\.imageName) == [
+            "gb", "gba", "gbc", "gcn", "ios", "nes", "3ds", "n64", "ds", "switch", "switch2", "pc",
+            "ps2", "ps3", "ps5", "psp", "snes", "wii", "wiiu",
+        ].map { "platform-\($0)" })
     }
 
-    @Test func iconIsThePlaceholderWithoutAnAsset() {
-        for platform in GamePlatform.allCases {
-            #expect(PlatformIcon.source(for: platform.code, hasAsset: { _ in false }) == .symbol("gamecontroller"))
+    @Test func iconFollowsTheStoredPlatform() {
+        #expect(PlatformIcon.imageName(for: "PlayStation 5") == "platform-ps5")
+        #expect(PlatformIcon.imageName(for: "Switch 2") == "platform-switch2")
+        #expect(PlatformIcon.imageName(for: "Example Console") == "platform-other")
+        #expect(PlatformIcon.imageName(for: "") == "platform-other")
+    }
+
+    @Test func everyIconHasAnAsset() {
+        // The app's bundle, not the test bundle.
+        let bundle = Bundle(for: CatalogItem.self)
+        for name in GamePlatform.allCases.map(\.imageName) + [PlatformIcon.otherImageName] {
+            #expect(UIImage(named: name, in: bundle, compatibleWith: nil) != nil, "no image named \(name)")
         }
-    }
-
-    @Test func iconIsTheAssetWhenThereIsOne() {
-        // Looked up by the code, however the platform was stored.
-        #expect(PlatformIcon.source(for: "PlayStation 5", hasAsset: { $0 == "platform-PS5" })
-                == .asset("platform-PS5"))
-        // An unknown platform has no asset to look for.
-        #expect(PlatformIcon.source(for: "Example Console", hasAsset: { _ in true }) == .symbol("gamecontroller"))
     }
 }

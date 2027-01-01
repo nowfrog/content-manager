@@ -53,6 +53,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Comic Vine")).firstMatch.exists)
         XCTAssertTrue(app.staticTexts["settings.version"].label.hasPrefix("0.3.1"))
         snapshot(app, named: "03-Settings")
+        app.swipeUp()
+        XCTAssertTrue(app.descendants(matching: .any)["settings.icons8"].waitForExistence(timeout: 5))
     }
 
     @MainActor
