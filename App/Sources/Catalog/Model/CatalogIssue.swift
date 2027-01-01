@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 
+/// The issue as version 0.3 stored it. Frozen: it is the source of the migration to V3.
 extension CatalogSchemaV2 {
     /// A problem to show to the user, such as something an import could not bring in as it was.
     @Model
@@ -21,5 +22,3 @@ extension CatalogSchemaV2 {
         }
     }
 }
-
-typealias CatalogIssue = CatalogSchemaV2.CatalogIssue

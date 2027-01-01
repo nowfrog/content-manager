@@ -122,7 +122,7 @@ private struct Written: Equatable {
 }
 
 /// The same values, read through the current schema.
-@MainActor private func v2Values(_ i: CatalogItem) -> [String] {
+@MainActor private func migratedValues(_ i: CatalogItem) -> [String] {
     let values: [Any] = [
         i.id, i.sectionRaw, i.title, i.yearValue as Any, i.yearIsTBA, i.statusRaw, i.notes, i.dateAdded,
         i.coverFileName as Any, i.authors, i.series, i.volume, i.language, i.directors, i.actors, i.platform,
@@ -183,7 +183,7 @@ private struct IssueValues: Equatable {
     let items = try container.mainContext.fetch(FetchDescriptor<CatalogItem>())
     #expect(items.count == 1)
     let show = try #require(items.first)
-    #expect(v2Values(show) == writtenShow)
+    #expect(migratedValues(show) == writtenShow)
     #expect(show.status == .watching)
     #expect(show.region == .pal)
     #expect(show.episodes.isEmpty)
