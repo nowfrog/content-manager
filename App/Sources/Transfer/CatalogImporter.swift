@@ -67,7 +67,7 @@ final class CatalogImporter {
         let archive = try reader.catalog()
         let plan = ImportPlan.make(from: archive)
         let items = mode == .merge ? try withoutDuplicates(plan.items) : plan.items
-        var issues = plan.issues
+        var issues = try kept(plan, of: archive, importing: items, mode: mode)
         /// The file names of the covers stored so far, by item.
         var covers: [UUID: String] = [:]
         var oldCovers: [String] = []
@@ -128,6 +128,27 @@ final class CatalogImporter {
                              skipped: archive.items.count - plan.items.count,
                              coversAdded: covers.count,
                              issues: issueCount)
+    }
+
+    /// The plan's issues, about nothing that is not in the catalog after the import: those found
+    /// about an item skipped as a duplicate go, and those of the file naming no item are unlinked.
+    private func kept(_ plan: ImportPlan, of archive: CatalogArchive, importing items: [ImportPlan.PlannedItem],
+                      mode: ImportMode) throws -> [ArchivedIssue] {
+        var present = Set(items.map(\.id))
+        let skipped = Set(plan.items.map(\.id)).subtracting(present)
+        if mode == .merge {
+            present.formUnion(try context.fetch(FetchDescriptor<CatalogItem>()).map(\.id))
+        }
+        // The plan puts the file's issues first, then its own.
+        let ofFile = plan.issues.prefix(archive.issues.count).map { issue in
+            var issue = issue
+            if let id = issue.itemID, !present.contains(id) { issue.itemID = nil }
+            return issue
+        }
+        let found = plan.issues.dropFirst(archive.issues.count).filter { issue in
+            issue.itemID.map { !skipped.contains($0) } ?? true
+        }
+        return ofFile + found
     }
 
     /// Replace clears what earlier imports reported; Merge adds no issue twice. Returns how many
@@ -237,6 +258,8 @@ final class CatalogImporter {
         item.tvRuntime = planned.show?.runtime
         item.tvNetwork = planned.show?.network
         item.tvmazeUpdated = planned.show?.tvmazeUpdated
+        // A rewritten item is due for a new release check.
+        item.releaseCheckedAt = nil
         // The file's episodes take the place of those of a rewritten item.
         for episode in Array(item.episodes) { context.delete(episode) }
         for source in planned.episodes {
