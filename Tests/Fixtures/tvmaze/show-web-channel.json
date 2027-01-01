@@ -1,0 +1,14 @@
+{
+  "id": 90002,
+  "name": "Example Web Series",
+  "status": "Ended",
+  "runtime": null,
+  "averageRuntime": 32,
+  "premiered": "2024-10-01",
+  "network": null,
+  "webChannel": { "id": 9002, "name": "Example Stream" },
+  "externals": { "tvrage": null, "thetvdb": null, "imdb": null },
+  "image": null,
+  "updated": 1798700002,
+  "_embedded": { "episodes": [] }
+}

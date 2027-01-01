@@ -41,6 +41,9 @@ targets:
     platform: iOS
     sources:
       - Tests/Unit
+      - path: Tests/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: ContentManager
       - package: ZIPFoundation
