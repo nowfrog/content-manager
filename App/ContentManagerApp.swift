@@ -6,6 +6,7 @@ struct ContentManagerApp: App {
     @State private var keys: APIKeyStore
     /// Held by the app itself: a rebuilt root must not lose a running import and allow a second one.
     @State private var importOwner = ImportOwner()
+    @State private var online: OnlineServices
     private let container: Result<ModelContainer, Error>
 
     init() {
@@ -35,7 +36,11 @@ struct ContentManagerApp: App {
         #endif
         // Comic Vine was removed in 0.2.0: drop its leftover key. Runs on every launch; harmless.
         try? store.delete(account: "comicVineAPIKey")
-        _keys = State(initialValue: APIKeyStore(store: store))
+        let keyStore = APIKeyStore(store: store)
+        _keys = State(initialValue: keyStore)
+        // `inMemory` is only ever true in DEBUG: UI tests must never go online.
+        let http: any HTTPClient = inMemory ? OfflineHTTPClient() : URLSessionHTTPClient()
+        _online = State(initialValue: OnlineServices(keys: keyStore, http: http))
 
         let result = Result { try CatalogStore.makeContainer(inMemory: inMemory) }
         if case .success(let c) = result {
@@ -88,6 +93,7 @@ struct ContentManagerApp: App {
                 RootTabView()
                     .environment(keys)
                     .environment(importOwner)
+                    .environment(online)
                     .modelContainer(c)
             case .failure(let error):
                 CatalogErrorView(message: "\(error.localizedDescription)\n\n\(String(describing: error))")

@@ -3,7 +3,7 @@ import Testing
 @testable import ContentManager
 
 @MainActor
-private func sources(_ values: [APIKey: String], http: any HTTPClient) throws -> OnlineSources {
+private func makeSources(_ values: [APIKey: String], http: any HTTPClient) throws -> OnlineSources {
     let keys = APIKeyStore(store: InMemorySecretStore())
     for (key, value) in values {
         try keys.set(value, for: key)
@@ -19,7 +19,7 @@ private let allKeys: [APIKey: String] = [
 
 @MainActor @Test func missingTMDBTokenThrowsMissingKeyWithoutARequest() async throws {
     let http = StubHTTPClient()
-    let sources = try sources([:], http: http)
+    let sources = try makeSources([:], http: http)
 
     #expect(throws: ProviderError.missingKey) { try sources.searchProvider(for: .movies) }
     #expect(throws: ProviderError.missingKey) { try sources.searchProvider(for: .tvShows) }
@@ -29,7 +29,7 @@ private let allKeys: [APIKey: String] = [
 
 @MainActor @Test func missingIGDBSecretThrowsMissingKey() async throws {
     let http = StubHTTPClient()
-    let sources = try sources([.igdbClientID: "test-client-id"], http: http)
+    let sources = try makeSources([.igdbClientID: "test-client-id"], http: http)
 
     #expect(throws: ProviderError.missingKey) { try sources.searchProvider(for: .videogames) }
     #expect(throws: ProviderError.missingKey) { try sources.igdb() }
@@ -37,7 +37,7 @@ private let allKeys: [APIKey: String] = [
 }
 
 @MainActor @Test func eachSectionHasItsSource() throws {
-    let sources = try sources(allKeys, http: StubHTTPClient())
+    let sources = try makeSources(allKeys, http: StubHTTPClient())
 
     #expect((try sources.searchProvider(for: .movies) as? TMDBProvider)?.kind == .movie)
     #expect((try sources.searchProvider(for: .tvShows) as? TMDBProvider)?.kind == .tv)
@@ -49,7 +49,7 @@ private let allKeys: [APIKey: String] = [
 }
 
 @MainActor @Test func booksNeedNoKey() throws {
-    let sources = try sources([:], http: StubHTTPClient())
+    let sources = try makeSources([:], http: StubHTTPClient())
 
     #expect(try sources.searchProvider(for: .books) is BookSearchProvider)
 }
