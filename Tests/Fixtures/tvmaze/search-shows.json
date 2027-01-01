@@ -1,0 +1,43 @@
+[
+  {
+    "score": 0.9,
+    "show": {
+      "id": 90001,
+      "url": "https://www.tvmaze.com/shows/90001/sample-show",
+      "name": "Sample Show",
+      "type": "Scripted",
+      "language": "English",
+      "genres": ["Drama"],
+      "status": "Running",
+      "runtime": 50,
+      "averageRuntime": 51,
+      "premiered": "2025-03-04",
+      "ended": null,
+      "network": { "id": 9001, "name": "Example Network" },
+      "webChannel": null,
+      "externals": { "tvrage": null, "thetvdb": 800001, "imdb": "tt0000001" },
+      "image": {
+        "medium": "https://static.example.com/medium/sample-show.jpg",
+        "original": "https://static.example.com/original/sample-show.jpg"
+      },
+      "summary": "<p>An invented show.</p>",
+      "updated": 1798700000
+    }
+  },
+  {
+    "score": 0.4,
+    "show": {
+      "id": 90003,
+      "name": "Sample Show Later",
+      "status": "In Development",
+      "runtime": null,
+      "averageRuntime": null,
+      "premiered": null,
+      "network": null,
+      "webChannel": null,
+      "externals": { "tvrage": null, "thetvdb": null, "imdb": null },
+      "image": null,
+      "updated": 1798700001
+    }
+  }
+]
