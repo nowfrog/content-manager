@@ -81,6 +81,16 @@ final class SectionHomeUITests: XCTestCase {
         let filterYs = filters.map { app.buttons["sectionhome.filter.\($0.id)"].frame.minY }
         XCTAssertEqual(filterYs, filterYs.sorted(), "filters out of order")
         snapshot(app, named: "11-Section-Home-Books")
+
+        goBack(in: app)
+        tap("home.section.movies", in: app)
+        let movieRows = ["upcoming", "didntWatch", "watching", "watched"]
+        expectCount(0, "status.watching", in: app)
+        for id in movieRows {
+            XCTAssertTrue(app.buttons["sectionhome.status.\(id)"].exists, "\(id) missing")
+        }
+        let movieYs = movieRows.map { app.buttons["sectionhome.status.\($0)"].frame.minY }
+        XCTAssertEqual(movieYs, movieYs.sorted(), "movie rows out of order")
     }
 
     @MainActor

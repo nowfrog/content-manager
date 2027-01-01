@@ -154,7 +154,7 @@ struct CatalogFilterTests {
         let japan = item("A", section: .videogames)
         japan.region = .japan
         let none = item("B", section: .videogames)
-        #expect(values(.field(.region), [japan, none]).map(\.display) == ["Unassigned", "JAPAN"])
+        #expect(values(.field(.region), [japan, none]).map(\.display) == ["Unassigned", "NTSC-J"])
     }
 
     @Test func selectionKeepsItsTextWhenNothingMatches() throws {
