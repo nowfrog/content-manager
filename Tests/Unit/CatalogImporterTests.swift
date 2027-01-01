@@ -461,6 +461,59 @@ private struct SaveFailed: Error {}
     #expect(try fixture.issues().count == count)
 }
 
+@MainActor @Test func mergeStoresNoIssueAboutAnItemItSkips() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let sameID = UUID()
+    try fixture.seed("Same id", id: sameID)
+    try fixture.seed("Same work")
+    // Both are duplicates, and both have a field the plan reports.
+    let bySameID = archived("Same id", id: sameID, status: "lost")
+    let byWork = archived("Same work", status: "lost")
+
+    let summary = try await fixture.run(reader([bySameID, byWork]), .merge)
+
+    #expect(summary == ImportSummary(added: 0, duplicatesSkipped: 2, skipped: 0, coversAdded: 0, issues: 0))
+    #expect(try fixture.issues().isEmpty)
+}
+
+@MainActor @Test func anIssueOfTheFileNamesOnlyAnItemOfTheCatalog() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let storedID = UUID()
+    try fixture.seed("Stored", id: storedID)
+    try fixture.seed("Same work")
+    let byWork = archived("Same work")
+    let new = archived("New")
+    func issue(_ detail: String, about id: UUID) -> ArchivedIssue {
+        ArchivedIssue(kind: "unmatched", title: "Same work", detail: detail, itemID: id)
+    }
+    let source = try reader([byWork, new], issues: [
+        issue("1 stored", about: storedID), issue("2 new", about: new.id),
+        issue("3 skipped", about: byWork.id), issue("4 absent", about: UUID()),
+    ])
+
+    try await fixture.run(source, .merge)
+
+    // Unlinked, an issue is matched by its title again.
+    #expect(try fixture.issues().map(\.itemID) == [storedID, new.id, nil, nil])
+}
+
+@MainActor @Test func aRewrittenItemIsDueForAReleaseCheck() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let id = UUID()
+    let seeded = try fixture.seed("Before", id: id)
+    seeded.releaseCheckedAt = added
+    try fixture.container.mainContext.save()
+
+    try await fixture.run(reader([archived("After", id: id)]), .replace)
+
+    let item = try #require(try fixture.items().first)
+    #expect(item.title == "After")
+    #expect(item.releaseCheckedAt == nil)
+}
+
 @Test func theResultIsSingularForOne() {
     let one = ImportSummary(added: 1, duplicatesSkipped: 1, skipped: 0, coversAdded: 0, issues: 1)
     #expect(one.title == "Imported 1 item")
