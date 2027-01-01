@@ -50,11 +50,30 @@ struct GamePlatformTests {
         #expect(PlatformIcon.imageName(for: "") == "platform-other")
     }
 
-    @Test func everyIconHasAnAsset() {
+    @Test func everyIconHasAnAssetThatDraws() throws {
         // The app's bundle, not the test bundle.
         let bundle = Bundle(for: CatalogItem.self)
         for name in GamePlatform.allCases.map(\.imageName) + [PlatformIcon.otherImageName] {
-            #expect(UIImage(named: name, in: bundle, compatibleWith: nil) != nil, "no image named \(name)")
+            let image = try #require(UIImage(named: name, in: bundle, compatibleWith: nil), "no image named \(name)")
+            #expect(image.renderingMode == .alwaysTemplate, "\(name) can't be tinted")
+            // A template shows only its shape: neither nothing nor a filled square.
+            let alphas = try alphas(of: image)
+            #expect(alphas.contains { $0 > 127 }, "\(name) is blank")
+            #expect(alphas.contains { $0 < 128 }, "\(name) is a solid block")
         }
+    }
+
+    private func alphas(of image: UIImage) throws -> [UInt8] {
+        let side = 96
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        try pixels.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            UIGraphicsPushContext(context)
+            defer { UIGraphicsPopContext() }
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }
     }
 }

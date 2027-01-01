@@ -60,7 +60,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.version")
                 }
-                // The free licence of the platform icons asks for this link.
+                // The free licence of the controller icon asks for this link.
                 Link("Icons by Icons8", destination: URL(string: "https://icons8.com")!)
                     .accessibilityIdentifier("settings.icons8")
             }

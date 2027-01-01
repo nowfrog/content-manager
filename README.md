@@ -13,7 +13,6 @@ L'app è scritta in Swift/SwiftUI. L'IPA viene compilata da GitHub Actions su ma
 
 ## Crediti
 
-Icone delle piattaforme:
+Console logos: Simple Icons (CC0), Custom Brand Icons (MIT), Wikimedia Commons; controller icon by Icons8 (https://icons8.com)
 
-- [Icons8](https://icons8.com), usate con la licenza gratuita, che richiede questo link.
-- [Hugeicons](https://hugeicons.com), licenza MIT.
+Logos are trademarks of their owners.
