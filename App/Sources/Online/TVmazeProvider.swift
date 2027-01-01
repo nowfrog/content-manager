@@ -54,7 +54,7 @@ struct TVmazeProvider: MetadataProvider, EpisodeProvider {
     }
 
     func searchShows(_ q: String) async throws(ProviderError) -> [SearchResult] {
-        let hits: [SearchHit] = try await get("/search/shows?q=\(Self.encoded(q))")
+        let hits: [SearchHit] = try await get("/search/shows?q=\(q.queryEncoded)")
         return hits.map(\.show.searchResult)
     }
 
@@ -72,7 +72,7 @@ struct TVmazeProvider: MetadataProvider, EpisodeProvider {
 
     func lookup(imdb: String?, thetvdb: Int?) async throws(ProviderError) -> Int? {
         var paths: [String] = []
-        if let imdb { paths.append("/lookup/shows?imdb=\(Self.encoded(imdb))") }
+        if let imdb { paths.append("/lookup/shows?imdb=\(imdb.queryEncoded)") }
         if let thetvdb { paths.append("/lookup/shows?thetvdb=\(thetvdb)") }
         for path in paths {
             do throws(ProviderError) {
@@ -85,16 +85,9 @@ struct TVmazeProvider: MetadataProvider, EpisodeProvider {
         return nil
     }
 
-    private static func encoded(_ value: String) -> String {
-        // Stricter than `.urlQueryAllowed`, which leaves "&" and "+" to be read as syntax.
-        let allowed = CharacterSet(
-            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-    }
-
     private func get<Response: Decodable>(_ path: String) async throws(ProviderError) -> Response {
-        guard let url = URL(string: Self.baseURL + path) else { throw .badData }
-        var (data, response) = try await send(URLRequest(url: url))
+        let request = try URLRequest.to(Self.baseURL + path)
+        var (data, response) = try await http.reply(to: request)
         if response.statusCode == 429 {
             let seconds = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 2
             do {
@@ -102,27 +95,9 @@ struct TVmazeProvider: MetadataProvider, EpisodeProvider {
             } catch {
                 throw ProviderError.from(error)
             }
-            (data, response) = try await send(URLRequest(url: url))
+            (data, response) = try await http.reply(to: request)
         }
-        switch response.statusCode {
-        case 200..<300: break
-        case 401, 403: throw .unauthorized
-        case 429: throw .rateLimited
-        default: throw .server(response.statusCode)
-        }
-        do {
-            return try JSONDecoder().decode(Response.self, from: data)
-        } catch {
-            throw .badData
-        }
-    }
-
-    private func send(_ request: URLRequest) async throws(ProviderError) -> (Data, HTTPURLResponse) {
-        do {
-            return try await http.send(request)
-        } catch {
-            throw ProviderError.from(error)
-        }
+        return try response.decoded(data)
     }
 }
 
