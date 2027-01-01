@@ -102,7 +102,7 @@ private func remove(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 }
 
 @Test func aNewerCatalogIsReported() throws {
-    let url = try makeZip([("catalog.json", catalogJSON(cover: nil, version: 2))])
+    let url = try makeZip([("catalog.json", catalogJSON(cover: nil, version: 3))])
     defer { remove(url) }
 
     #expect(throws: ArchiveError.newerVersion) { try ArchiveReader(url: url).catalog() }

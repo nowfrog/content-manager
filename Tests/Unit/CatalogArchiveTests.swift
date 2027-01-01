@@ -32,7 +32,7 @@ private func details(_ plan: ImportPlan) -> [String] { plan.issues.map(\.detail)
 
 // MARK: - Decoding
 
-@Test func decodesAMinimalCatalog() throws {
+@Test func readsAVersionOneFile() throws {
     let archive = try CatalogArchive.decode(from: json(catalogObject(items: [item()])))
 
     #expect(archive.format == "content-manager-catalog")
@@ -49,6 +49,9 @@ private func details(_ plan: ImportPlan) -> [String] { plan.issues.map(\.detail)
     #expect(decoded.region == nil)
     #expect(decoded.externalIDs == ArchivedItem.ExternalIDs())
     #expect(decoded.tv == nil)
+    #expect(decoded.releaseDate == nil)
+    #expect(decoded.show == nil)
+    #expect(decoded.episodes == [])
 }
 
 @Test func decodesTheYearForms() throws {
@@ -59,8 +62,9 @@ private func details(_ plan: ImportPlan) -> [String] { plan.issues.map(\.detail)
     }
 }
 
-@Test func rejectsANewerVersionEvenWithUnknownContent() throws {
-    let data = try json(["format": "content-manager-catalog", "version": 2, "things": []])
+@Test func rejectsVersionThree() throws {
+    // Even with content this version cannot make sense of.
+    let data = try json(["format": "content-manager-catalog", "version": 3, "things": []])
     #expect(throws: ArchiveError.newerVersion) { try CatalogArchive.decode(from: data) }
 }
 
@@ -88,15 +92,24 @@ private func details(_ plan: ImportPlan) -> [String] { plan.issues.map(\.detail)
 }
 
 @Test func encodingKeepsEveryValue() throws {
+    let show: [String: Any] = ["status": "Running", "runtime": 50, "network": "Example Network",
+                               "tvmazeUpdated": 1_700_000_000]
+    let episodes: [[String: Any]] = [
+        ["tvmazeID": 11, "season": 1, "number": 1, "title": "Pilot", "airDate": "2026-01-05", "watched": true],
+        ["season": 1, "number": 2, "title": "Second", "watched": false],
+    ]
     let full = item([
         "section": "videogames", "year": "TBA", "status": "upcoming", "notes": "N",
         "cover": "covers/\(firstID).jpg", "authors": ["A"], "series": "S", "volume": "2",
         "language": "L", "directors": ["D"], "actors": ["C"], "platform": "P", "region": "japan",
         "externalIDs": ["tmdb": 1, "imdb": "tt2", "tvmaze": 3, "igdb": 4, "isbn": "5"],
         "tv": ["nextEpisode": "S01E18", "allAiredWatched": true],
+        "releaseDate": "2027-12-18",
+        "show": show, "episodes": episodes,
     ])
     var object = catalogObject(items: [full, item(["id": secondID])])
-    object["issues"] = [["kind": "unmatched", "title": "T", "detail": "D"]]
+    object["version"] = 2
+    object["issues"] = [["kind": "unmatched", "title": "T", "detail": "D", "itemID": firstID]]
     let original = try CatalogArchive.decode(from: json(object))
 
     let data = try original.encoded()
@@ -109,6 +122,15 @@ private func details(_ plan: ImportPlan) -> [String] { plan.issues.map(\.detail)
     #expect(items[1]["year"] is NSNull)
     #expect(items[1]["cover"] is NSNull)
     #expect(items[1]["region"] is NSNull)
+    #expect(items[0]["releaseDate"] as? String == "2027-12-18")
+    #expect((items[0]["episodes"] as? [Any])?.count == 2)
+    #expect(original.items[0].show == ArchivedShow(status: "Running", runtime: 50, network: "Example Network",
+                                                   tvmazeUpdated: 1_700_000_000))
+    #expect(original.items[0].episodes == [
+        ArchivedEpisode(tvmazeID: 11, season: 1, number: 1, title: "Pilot", airDate: "2026-01-05", watched: true),
+        ArchivedEpisode(season: 1, number: 2, title: "Second", watched: false),
+    ])
+    #expect(original.issues.first?.itemID == UUID(uuidString: firstID))
 }
 
 // MARK: - Import plan
@@ -249,4 +271,53 @@ private func details(_ plan: ImportPlan) -> [String] { plan.issues.map(\.detail)
 
     #expect(details(result) == ["No match", "Skipped an item with no title"])
     #expect(result.issues.first?.kind == "unmatched")
+}
+
+@Test func carriesReleaseDayShowAndEpisodesIntoThePlan() throws {
+    func episode(_ number: Int, _ title: String, _ airDate: String) -> [String: Any] {
+        ["season": 1, "number": number, "title": title, "airDate": airDate, "watched": true]
+    }
+    let result = try plan([
+        item([
+            "section": "tvShows", "status": "watching", "releaseDate": "2027-12-18",
+            "show": ["status": "Ended"],
+            "episodes": [episode(1, "First", "2026-01-05"), episode(2, "Undated", "soon"),
+                         episode(1, "Again", "2026-02-02")],
+        ]),
+        item(["id": secondID, "episodes": [episode(1, "Not a show", "2026-01-05")]]),
+    ])
+    try #require(result.items.count == 2)
+
+    #expect(result.items[0].releaseDay == ReleaseDay(year: 2027, month: 12, day: 18))
+    #expect(result.items[0].show == ArchivedShow(status: "Ended"))
+    #expect(result.items[0].episodes == [
+        ImportPlan.PlannedEpisode(season: 1, number: 1, title: "First",
+                                  airDate: ReleaseDay(year: 2026, month: 1, day: 5), watched: true),
+        ImportPlan.PlannedEpisode(season: 1, number: 2, title: "Undated", airDate: nil, watched: true),
+    ])
+    #expect(result.items[1].releaseDay == nil)
+    #expect(result.items[1].episodes.isEmpty)
+    #expect(result.issues.isEmpty)
+}
+
+@Test func reportsAnInvalidReleaseDate() throws {
+    let result = try plan([item(["releaseDate": "2027-02-30"])])
+
+    #expect(result.items.count == 1)
+    #expect(result.items.first?.releaseDay == nil)
+    #expect(details(result) == ["Invalid release date for 'Title' — left empty."])
+}
+
+@Test func planIssuesNameTheirItem() throws {
+    let kept = try plan([item([
+        "section": "videogames", "year": 99, "status": "lost", "region": "moon",
+        "cover": "elsewhere.jpg", "releaseDate": "soon",
+    ])])
+    #expect(kept.issues.count == 5)
+    #expect(kept.issues.allSatisfy { $0.itemID == UUID(uuidString: firstID) })
+
+    // An item that is not kept cannot be named.
+    let skipped = try plan([item(), item(["title": "Again"]), item(["id": secondID, "section": "music"])])
+    #expect(skipped.issues.count == 2)
+    #expect(skipped.issues.allSatisfy { $0.itemID == nil })
 }

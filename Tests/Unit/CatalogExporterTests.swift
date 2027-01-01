@@ -34,6 +34,16 @@ private let added = Date(timeIntervalSince1970: 1_600_000_000)
         return item
     }
 
+    func addEpisode(to show: CatalogItem, season: Int, number: Int, title: String, airDate: String?,
+                    watched: Bool, tvmazeID: Int? = nil) throws {
+        let episode = TVEpisode(season: season, number: number, title: title, airDateISO: airDate,
+                                watched: watched)
+        episode.tvmazeID = tvmazeID
+        container.mainContext.insert(episode)
+        episode.show = show
+        try container.mainContext.save()
+    }
+
     private func picture() -> Data {
         let size = CGSize(width: 600, height: 900)
         return UIGraphicsImageRenderer(size: size).pngData { context in
@@ -89,6 +99,21 @@ private struct Fields: Equatable {
     var isbn: String?
     var tvNextEpisode: String?
     var tvAllAiredWatched: Bool
+    var releaseDay: ReleaseDay?
+    var tvShowStatus: String?
+    var tvRuntime: Int?
+    var tvNetwork: String?
+    var tvmazeUpdated: Int?
+    var episodes: [Episode]
+
+    struct Episode: Equatable {
+        var tvmazeID: Int?
+        var season: Int
+        var number: Int
+        var title: String
+        var airDate: String?
+        var watched: Bool
+    }
 
     @MainActor init(_ item: CatalogItem, covers: CoverStore) {
         id = item.id
@@ -117,6 +142,15 @@ private struct Fields: Equatable {
         isbn = item.isbn
         tvNextEpisode = item.tvNextEpisode
         tvAllAiredWatched = item.tvAllAiredWatched
+        releaseDay = item.releaseDay
+        tvShowStatus = item.tvShowStatus
+        tvRuntime = item.tvRuntime
+        tvNetwork = item.tvNetwork
+        tvmazeUpdated = item.tvmazeUpdated
+        episodes = item.episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) }.map {
+            Episode(tvmazeID: $0.tvmazeID, season: $0.season, number: $0.number, title: $0.title,
+                    airDate: $0.airDateISO, watched: $0.watched)
+        }
     }
 }
 
@@ -147,14 +181,24 @@ private func contents(of path: String, in url: URL) throws -> Data {
         $0.status = .watched
         $0.directors = ["A Director"]
         $0.actors = ["An Actor"]
+        $0.releaseDay = ReleaseDay(year: 2001, month: 12, day: 18)
         $0.tmdbID = 5
         $0.imdbID = "tt0000001"
     }
-    try source.add("A Show", section: .tvShows, date: added.addingTimeInterval(20)) {
+    let show = try source.add("A Show", section: .tvShows, date: added.addingTimeInterval(20)) {
         $0.status = .watching
         $0.tvmazeID = 9
         $0.tvNextEpisode = "S01E02"
+        $0.tvShowStatus = "Running"
+        $0.tvRuntime = 50
+        $0.tvNetwork = "Example Network"
+        $0.tvmazeUpdated = 1_700_000_000
     }
+    // Added out of order.
+    try source.addEpisode(to: show, season: 2, number: 1, title: "Return", airDate: nil, watched: false)
+    try source.addEpisode(to: show, season: 1, number: 2, title: "Second", airDate: "2026-01-12", watched: false)
+    try source.addEpisode(to: show, season: 1, number: 1, title: "Pilot", airDate: "2026-01-05", watched: true,
+                          tvmazeID: 11)
     try source.add("Another Show", section: .tvShows, date: added.addingTimeInterval(30)) {
         $0.tvAllAiredWatched = true
     }
@@ -168,7 +212,12 @@ private func contents(of path: String, in url: URL) throws -> Data {
     // What the target had before must not survive.
     try target.add("Old Item")
 
-    try await target.importReplacing(source.export())
+    let url = try await source.export()
+    let catalog = try ArchiveReader(url: url).catalog()
+    #expect(catalog.version == 2)
+    #expect(catalog.items[2].episodes.map(\.title) == ["Pilot", "Second", "Return"])
+    #expect(catalog.items.map { $0.show == nil } == [true, true, false, true, true])
+    try await target.importReplacing(url)
 
     let expected = try source.items().map { Fields($0, covers: source.covers) }
     let imported = try target.items().map { Fields($0, covers: target.covers) }

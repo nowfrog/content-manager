@@ -31,7 +31,7 @@ private func makeZip(_ entries: [(path: String, data: Data)]) throws -> URL {
     return url
 }
 
-private func catalogData(_ items: [ArchivedItem], issues: [ArchivedIssue] = [], version: Int = 1) throws -> Data {
+private func catalogData(_ items: [ArchivedItem], issues: [ArchivedIssue] = [], version: Int = CatalogArchive.currentVersion) throws -> Data {
     try CatalogArchive(format: CatalogArchive.formatName, version: version, exportedAt: added,
                        items: items, issues: issues).encoded()
 }
@@ -87,6 +87,17 @@ private func reader(_ items: [ArchivedItem], issues: [ArchivedIssue] = [],
 
     func issues() throws -> [CatalogIssue] {
         try ModelContext(container).fetch(FetchDescriptor<CatalogIssue>(sortBy: [SortDescriptor(\.detail)]))
+    }
+
+    /// Every episode in the catalog, in season and number order.
+    func episodes() throws -> [TVEpisode] {
+        try ModelContext(container).fetch(FetchDescriptor<TVEpisode>(
+            sortBy: [SortDescriptor(\.season), SortDescriptor(\.number)]))
+    }
+
+    func add(_ issue: CatalogIssue) throws {
+        container.mainContext.insert(issue)
+        try container.mainContext.save()
     }
 
     func files() -> [String] {
@@ -183,6 +194,7 @@ private struct SaveFailed: Error {}
         "Unknown status 'lost' for 'Odd' — set to Unread.",
     ])
     #expect(issues.map(\.kind) == ["import", "unmatched", "import", "import"])
+    #expect(issues.map(\.itemID) == [broken.id, nil, nil, odd.id])
 }
 
 @MainActor @Test func mergingTheSameFileTwiceAddsNothing() async throws {
@@ -328,7 +340,7 @@ private struct SaveFailed: Error {}
     let bad: [Data] = [
         Data("not a zip".utf8),
         try Data(contentsOf: makeZip([("readme.txt", Data("hello".utf8))])),
-        try Data(contentsOf: makeZip([("catalog.json", catalogData([archived("New")], version: 2))])),
+        try Data(contentsOf: makeZip([("catalog.json", catalogData([archived("New")], version: 3))])),
         Data(whole.dropLast(30)),
     ]
 
@@ -358,6 +370,95 @@ private struct SaveFailed: Error {}
     }
 
     #expect(try fixture.items().isEmpty)
+}
+
+@MainActor @Test func importsEpisodesAndReleaseDates() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    var show = archived("Sample Show", section: "tvShows", status: "watching")
+    show.releaseDate = "2027-12-18"
+    show.show = ArchivedShow(status: "Running", runtime: 50, network: "Example Network", tvmazeUpdated: 123)
+    show.episodes = [
+        ArchivedEpisode(tvmazeID: 11, season: 1, number: 1, title: "Pilot", airDate: "2026-01-05", watched: true),
+        ArchivedEpisode(season: 1, number: 2, title: "Second", watched: false),
+    ]
+
+    try await fixture.run(reader([show]), .merge)
+
+    let item = try #require(try fixture.items().first)
+    #expect(item.releaseDay == ReleaseDay(year: 2027, month: 12, day: 18))
+    #expect(item.tvShowStatus == "Running")
+    #expect(item.tvRuntime == 50)
+    #expect(item.tvNetwork == "Example Network")
+    #expect(item.tvmazeUpdated == 123)
+    let episodes = try fixture.episodes()
+    #expect(episodes.map(\.title) == ["Pilot", "Second"])
+    #expect(episodes.map(\.tvmazeID) == [11, nil])
+    #expect(episodes.map(\.airDateISO) == ["2026-01-05", nil])
+    #expect(episodes.map(\.watched) == [true, false])
+    #expect(episodes.map { $0.show?.id } == [show.id, show.id])
+}
+
+@MainActor @Test func replaceRewritesTheEpisodesOfAKeptItem() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    var show = archived("Sample Show", section: "tvShows", status: "watching")
+    show.episodes = [
+        ArchivedEpisode(season: 1, number: 1, title: "Old one", watched: false),
+        ArchivedEpisode(season: 1, number: 2, title: "Old two", watched: false),
+    ]
+    try await fixture.run(reader([show]), .replace)
+
+    show.episodes = [ArchivedEpisode(season: 1, number: 1, title: "New one", watched: true)]
+    try await fixture.run(reader([show]), .replace)
+
+    let episodes = try fixture.episodes()
+    #expect(episodes.map(\.title) == ["New one"])
+    #expect(episodes.map(\.watched) == [true])
+    #expect(episodes.first?.show?.id == show.id)
+}
+
+/// A file as 0.3 wrote it: version 1, with none of the newer keys.
+@MainActor @Test func replaceClearsImportAndUnmatchedIssuesButKeepsExportOnes() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    for kind in ["import", "unmatched", "export"] {
+        try fixture.add(CatalogIssue(kind: kind, title: "Old", detail: "Old \(kind) issue"))
+    }
+    let catalog: [String: Any] = [
+        "format": "content-manager-catalog", "version": 1, "exportedAt": "2026-12-25T10:00:00Z",
+        "items": [["id": UUID().uuidString, "section": "tvShows", "title": "Sample Show", "status": "watching",
+                   "dateAdded": "2026-12-25T10:00:00Z", "tv": ["nextEpisode": "S01E02"]]],
+        "issues": [["kind": "unmatched", "title": "Sample Show", "detail": "New issue"]],
+    ]
+    let url = try makeZip([("catalog.json", JSONSerialization.data(withJSONObject: catalog))])
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    let summary = try await fixture.run(ArchiveReader(url: url), .replace)
+
+    #expect(summary == ImportSummary(added: 1, duplicatesSkipped: 0, skipped: 0, coversAdded: 0, issues: 1))
+    #expect(try fixture.items().map(\.tvNextEpisode) == ["S01E02"])
+    #expect(try fixture.episodes().isEmpty)
+    #expect(try fixture.issues().map(\.detail) == ["New issue", "Old export issue"])
+}
+
+@MainActor @Test func mergeAddsNoDuplicateIssues() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    try fixture.add(CatalogIssue(kind: "unmatched", title: "Stored", detail: "Not found"))
+    let stored = ArchivedIssue(kind: "unmatched", title: "Stored", detail: "Not found")
+    let twice = ArchivedIssue(kind: "unmatched", title: "Twice", detail: "Not found")
+    let otherKind = ArchivedIssue(kind: "import", title: "Twice", detail: "Not found")
+    let source = try reader([archived("Odd", status: "lost")], issues: [stored, twice, twice, otherKind])
+
+    let first = try await fixture.run(source, .merge)
+    let count = try fixture.issues().count
+    let second = try await fixture.run(source, .merge)
+
+    #expect(first.issues == 3)
+    #expect(count == 4)
+    #expect(second.issues == 0)
+    #expect(try fixture.issues().count == count)
 }
 
 @Test func theResultIsSingularForOne() {
