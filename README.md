@@ -17,5 +17,3 @@ Icone delle piattaforme:
 
 - [Icons8](https://icons8.com), usate con la licenza gratuita, che richiede questo link.
 - [Hugeicons](https://hugeicons.com), licenza MIT.
-- [Teenyicons](https://teenyicons.com), licenza MIT.
-- [Custom Brand Icons](https://github.com/elax46/custom-brand-icons), licenza MIT.
