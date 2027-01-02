@@ -281,3 +281,11 @@ private func makeModel(_ provider: RecordingProvider, gate: SleepGate,
     #expect(gate.startedCount == 0)
     #expect(model.query == "9780000000002")
 }
+
+@Test func theScannerTakesOnlyABooksEAN() {
+    #expect(ISBNScannerView.isbn(in: "9780000000002") == "9780000000002")
+    #expect(ISBNScannerView.isbn(in: "9790000000001") == "9790000000001")
+    #expect(ISBNScannerView.isbn(in: "4006381333931") == nil)
+    #expect(ISBNScannerView.isbn(in: "978000000000") == nil)
+    #expect(ISBNScannerView.isbn(in: "978000000000X") == nil)
+}

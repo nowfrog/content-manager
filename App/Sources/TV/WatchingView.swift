@@ -27,7 +27,7 @@ struct WatchingView: View {
                 }
             }
             .sheet(isPresented: $showsEditor) {
-                ItemEditorView(mode: .add(.tvShows, status: .watching))
+                AddSearchView(section: .tvShows, status: .watching)
             }
             // Not a link in the row: the screen must stay when a change takes its row away.
             .navigationDestination(item: $openItem) { item in

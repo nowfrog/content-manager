@@ -37,7 +37,7 @@ struct SectionView: View {
                 ItemDetailView(item: item)
             }
             .sheet(isPresented: $showsEditor) {
-                ItemEditorView(mode: .add(section, status: scope.presetStatus))
+                AddSearchView(section: section, status: scope.presetStatus)
             }
     }
 

@@ -41,6 +41,16 @@ struct ItemDraft: Equatable {
         chosenStatus = status
     }
 
+    /// A new draft started from an online search result: only its title and year are taken,
+    /// the rest is the user's to fill in. `today` is for the release date, not prefilled yet.
+    init(section: CatalogSection, status: ItemStatus? = nil, prefill: SearchResult?,
+         today: ReleaseDay = AppDay.today()) {
+        self.init(section: section, status: status)
+        guard let prefill else { return }
+        title = Self.normalized(prefill.title)
+        yearText = prefill.year.displayText
+    }
+
     init(item: CatalogItem) {
         section = item.section
         chosenStatus = item.status

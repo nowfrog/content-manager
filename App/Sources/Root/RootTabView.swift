@@ -6,14 +6,15 @@ extension EnvironmentValues {
     @Entry var restartBrowsing: @MainActor () -> Void = {}
 }
 
-/// The app's root: a system `TabView` (Liquid Glass tab bar on iOS 26) with four tabs.
-/// Search is an ordinary third tab — `role: .search` would detach it to the trailing end.
+/// The app's root: a system `TabView` (Liquid Glass tab bar on iOS 26) with three tabs: Library,
+/// Search, Settings; items are added from a section's +. Search is an ordinary second tab —
+/// `role: .search` would detach it to the trailing end.
 /// Each `Tab` gets `accessibilityIdentifier("tab.<name>")` on the tab itself (not its content).
 /// Observed on the iOS 26 simulator in CI: the identifier does not reach the tab bar button
 /// XCUITest sees, so UI tests find tabs by their label.
 struct RootTabView: View {
     enum TabID: String, Hashable {
-        case library, add, search, settings
+        case library, search, settings
     }
 
     @State private var selection: TabID = .library
@@ -28,10 +29,6 @@ struct RootTabView: View {
                 NavigationStack { LibraryView() }.id(generation)
             }
             .accessibilityIdentifier("tab.library")
-            Tab("Add", systemImage: "plus.circle.fill", value: TabID.add) {
-                NavigationStack { AddTabView() }.id(generation)
-            }
-            .accessibilityIdentifier("tab.add")
             Tab("Search", systemImage: "magnifyingglass", value: TabID.search) {
                 NavigationStack { SearchTabView() }.id(generation)
             }

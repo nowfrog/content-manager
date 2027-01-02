@@ -1,11 +1,12 @@
 import SwiftData
 import SwiftUI
 
-/// The sheet that adds an item to a section or edits one.
+/// The sheet that edits an item, or the form that adds one, pushed by the add screen.
 struct ItemEditorView: View {
     enum Mode {
-        /// With a `status`, the form starts with it instead of the section's default.
-        case add(CatalogSection, status: ItemStatus? = nil)
+        /// With a `status`, the form starts with it instead of the section's default;
+        /// with a `prefill`, it starts from that search result.
+        case add(CatalogSection, status: ItemStatus? = nil, prefill: SearchResult? = nil)
         case edit(CatalogItem)
     }
 
@@ -26,13 +27,15 @@ struct ItemEditorView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    /// Set when the add screen pushed this form: it closes that whole sheet after a save.
+    @Environment(\.finishAdding) private var finishAdding
 
     init(mode: Mode) {
         self.mode = mode
         switch mode {
-        case .add(let section, let status):
+        case .add(let section, let status, let prefill):
             self.section = section
-            original = ItemDraft(section: section, status: status)
+            original = ItemDraft(section: section, status: status, prefill: prefill)
         case .edit(let item):
             section = item.section
             original = ItemDraft(item: item)
@@ -41,39 +44,13 @@ struct ItemEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                coverSection
-                titleSection
-                yearSection
-                statusSection
-                if draft.status == .upcoming { releaseDateSection }
-                ForEach(section.manualFields, id: \.self) { field in
-                    fieldSection(field)
-                }
-            }
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .disabled(isSaving)
-                        .accessibilityIdentifier("editor.cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .disabled(draft.validationMessage != nil || isLoadingCover || isSaving)
-                        .accessibilityIdentifier("editor.save")
-                        .clearTicksQuestion(isPresented: $asksToClearTicks, of: editedItem) {
-                            errorTitle = "Couldn't Save"
-                            errorMessage = "The episodes couldn't be unmarked. Please try again."
-                        }
-                }
-            }
-            .alert(errorTitle, isPresented: Binding(
-                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
-            ) {} message: {
-                Text(errorMessage ?? "")
+        Group {
+            if finishAdding != nil {
+                // On the add screen's stack, where Cancel goes back to the search. Without a
+                // back button, a swipe cannot throw away what was typed either.
+                form.navigationBarBackButtonHidden(true)
+            } else {
+                NavigationStack { form }
             }
         }
         // Answered or dismissed, the question ends the editing; a failure stays on screen.
@@ -82,6 +59,42 @@ struct ItemEditorView: View {
         }
         // A swipe must not throw away what was typed.
         .interactiveDismissDisabled(draft != original || isSaving)
+    }
+
+    private var form: some View {
+        Form {
+            coverSection
+            titleSection
+            yearSection
+            statusSection
+            if draft.status == .upcoming { releaseDateSection }
+            ForEach(section.manualFields, id: \.self) { field in
+                fieldSection(field)
+            }
+        }
+        .navigationTitle(navigationTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("editor.cancel")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save() }
+                    .disabled(draft.validationMessage != nil || isLoadingCover || isSaving)
+                    .accessibilityIdentifier("editor.save")
+                    .clearTicksQuestion(isPresented: $asksToClearTicks, of: editedItem) {
+                        errorTitle = "Couldn't Save"
+                        errorMessage = "The episodes couldn't be unmarked. Please try again."
+                    }
+            }
+        }
+        .alert(errorTitle, isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+        ) {} message: {
+            Text(errorMessage ?? "")
+        }
     }
 
     private var navigationTitle: String {
@@ -322,8 +335,9 @@ struct ItemEditorView: View {
             defer { isSaving = false }
             do {
                 switch mode {
-                case .add(let section, _):
+                case .add(let section, _, _):
                     try await insert(into: section)
+                    if let finishAdding { return finishAdding() }
                 case .edit(let item):
                     if try await draft.apply(to: item, coverStore: .shared) == .askToClearTicks {
                         asksToClearTicks = true

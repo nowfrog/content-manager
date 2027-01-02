@@ -30,6 +30,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Content Manager
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_NSCameraUsageDescription: "Scans a book's ISBN barcode."
         # Holds what has no INFOPLIST_KEY_ setting: file sharing and background refresh.
         INFOPLIST_FILE: Config/Info.plist
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
