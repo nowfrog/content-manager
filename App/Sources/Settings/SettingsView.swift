@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(APIKeyStore.self) private var keys
     @State private var editing: APIKey?
+    @AppStorage(NotificationPreferences.key) private var releaseNotifications = true
 
     private func statusText(_ s: APIKeyStatus) -> String {
         switch s {
@@ -48,9 +49,23 @@ struct SettingsView: View {
             Section("Catalog") {
                 ImportView()
                 ExportView()
+                NavigationLink {
+                    DeleteContentView()
+                } label: {
+                    Label("Delete Content", systemImage: "trash")
+                }
+                .accessibilityIdentifier("settings.deleteContent")
             }
             Section {
                 IssuesRow()
+            }
+            Section("Notifications") {
+                Toggle("Release notifications", isOn: $releaseNotifications)
+                    .accessibilityIdentifier("settings.releaseNotifications")
+                    .onChange(of: releaseNotifications) { _, isOn in
+                        guard isOn else { return }
+                        Task { await NotificationPreferences.requestAuthorization() }
+                    }
             }
             Section("About") {
                 HStack {

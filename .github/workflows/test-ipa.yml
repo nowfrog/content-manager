@@ -1,0 +1,24 @@
+name: Test IPA
+on:
+  workflow_dispatch:
+jobs:
+  ipa:
+    timeout-minutes: 30
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Generate project
+        run: xcodegen generate
+      - name: Package unsigned IPA
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: scripts/ci/package-ipa.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ContentManager-test-ipa
+          path: dist/*.ipa
+          if-no-files-found: error

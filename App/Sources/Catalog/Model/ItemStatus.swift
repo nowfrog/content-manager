@@ -1,9 +1,11 @@
 import SwiftUI
 
 enum ItemStatus: String, Codable, CaseIterable, Sendable {
+    // Declared in the order the sections list them: the status filter ranks by it.
+    case upcoming
     case unread, beingRead, read
     case didntWatch, watching, watched
-    case upcoming, backlog, playing, played
+    case backlog, playing, played
 
     var title: String {
         switch self {
@@ -27,6 +29,21 @@ enum StatusTone: String {
 }
 
 extension ItemStatus {
+    /// The SF Symbol shown beside the status's name.
+    var systemImage: String {
+        switch self {
+        case .upcoming: "calendar.badge.clock"
+        case .unread: "book.closed"
+        case .beingRead: "bookmark"
+        case .read, .played: "checkmark"
+        case .didntWatch: "video.slash"
+        case .watching: "popcorn"
+        case .watched: "video"
+        case .backlog: "tray"
+        case .playing: "gamecontroller"
+        }
+    }
+
     var tone: StatusTone {
         switch self {
         case .unread, .didntWatch, .backlog: .red

@@ -36,41 +36,42 @@ final class SectionUITests: XCTestCase {
     }
 
     @MainActor
-    func testGridShowsSeededItemsAndSortChangesOrder() {
+    func testGridHasOnlyAddAndGroupsBooksByStatus() {
         let app = openSection("books", title: "Books", seed: true)
         XCTAssertTrue(cells(in: app).firstMatch.waitForExistence(timeout: 15))
         XCTAssertEqual(cells(in: app).count, 8)
-        expectFirstCell("Dune", in: app)
+
+        XCTAssertTrue(app.buttons["section.add"].exists)
+        XCTAssertFalse(app.buttons["section.sort"].exists, "the sort menu is still there")
+        XCTAssertFalse(app.buttons["section.filter"].exists, "the filter button is still there")
+
+        let headers = ["Being Read", "Read", "Unread"].map {
+            app.descendants(matching: .any)["grid.header.\($0)"].firstMatch
+        }
+        for header in headers {
+            XCTAssertTrue(header.waitForExistence(timeout: 15), "header missing: \(header)")
+        }
+        XCTAssertFalse(app.descendants(matching: .any)["grid.header.Upcoming"].exists, "empty group shown")
+        let ys = headers.map { $0.frame.minY }
+        XCTAssertEqual(ys, ys.sorted(), "headers out of order: \(ys)")
 
         // Three columns of 2:3 covers.
-        let frames = cellSnapshots(in: app).map { $0.frame }
+        let snapshots = cellSnapshots(in: app)
+        let frames = snapshots.map { $0.frame }
         XCTAssertEqual(Set(frames.map { Int($0.minX.rounded()) }).count, 3, "columns: \(frames)")
         for frame in frames { XCTAssertEqual(frame.height / frame.width, 1.5, accuracy: 0.05) }
 
-        for id in ["section.sort", "section.filter", "section.add"] {
-            XCTAssertTrue(app.buttons[id].exists, "\(id) missing")
+        // A to Z within a group: the cells between the Read and the Unread headers.
+        let read = snapshots
+            .filter { $0.frame.minY >= headers[1].frame.maxY - 1 && $0.frame.maxY <= headers[2].frame.minY + 1 }
+            .sorted { $0.frame.minX < $1.frame.minX }
+            .map { $0.label }
+        let expected = ["Dune", "Neuromancer", "The Name of the Rose"]
+        XCTAssertEqual(read.count, expected.count, "under Read: \(read)")
+        for (label, title) in zip(read, expected) {
+            XCTAssertTrue(label.hasPrefix(title), "under Read: \(read)")
         }
-        snapshot(app, named: "02-Section-Books")
-
-        app.buttons["section.sort"].tap()
-        let year = app.buttons["Year"]
-        XCTAssertTrue(year.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["Ascending"].exists)
-        XCTAssertTrue(app.buttons["Descending"].exists)
-        snapshot(app, named: "02c-Section-SortMenu")
-        year.tap()
-        expectFirstCell("Foundation", in: app)
-
-        app.buttons["section.sort"].tap()
-        let descending = app.buttons["Descending"]
-        XCTAssertTrue(descending.waitForExistence(timeout: 15))
-        descending.tap()
-        expectFirstCell("The Winds of Winter", in: app)
-
-        // The choice is remembered for this section.
-        app.navigationBars["Books"].buttons.element(boundBy: 0).tap()
-        openAll(in: app)
-        expectFirstCell("The Winds of Winter", in: app)
+        snapshot(app, named: "20-Books-All-Grouped")
     }
 
     @MainActor

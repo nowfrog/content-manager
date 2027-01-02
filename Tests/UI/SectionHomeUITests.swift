@@ -60,6 +60,16 @@ final class SectionHomeUITests: XCTestCase {
         let ys = rows.map { app.buttons["sectionhome.\($0.0)"].frame.minY }
         XCTAssertEqual(ys, ys.sorted(), "rows out of order")
         XCTAssertTrue(app.buttons["section.add"].exists)
+        let gameFilters = [(id: "platform", title: "Platform"), (id: "region", title: "Region"),
+                           (id: "year", title: "Release Date")]
+        for filter in gameFilters {
+            let row = app.buttons["sectionhome.filter.\(filter.id)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(filter.id) missing")
+            XCTAssertEqual(row.label, filter.title)
+        }
+        let gameFilterYs = gameFilters.map { app.buttons["sectionhome.filter.\($0.id)"].frame.minY }
+        XCTAssertEqual(gameFilterYs, gameFilterYs.sorted(), "game filters out of order")
+        snapshot(app, named: "12b-Section-Home-Games")
 
         tap("sectionhome.status.backlog", in: app)
         XCTAssertTrue(app.navigationBars["Backlog"].waitForExistence(timeout: 15))
@@ -81,6 +91,16 @@ final class SectionHomeUITests: XCTestCase {
         let filterYs = filters.map { app.buttons["sectionhome.filter.\($0.id)"].frame.minY }
         XCTAssertEqual(filterYs, filterYs.sorted(), "filters out of order")
         snapshot(app, named: "11-Section-Home-Books")
+
+        goBack(in: app)
+        tap("home.section.movies", in: app)
+        let movieRows = ["upcoming", "didntWatch", "watching", "watched"]
+        expectCount(0, "status.watching", in: app)
+        for id in movieRows {
+            XCTAssertTrue(app.buttons["sectionhome.status.\(id)"].exists, "\(id) missing")
+        }
+        let movieYs = movieRows.map { app.buttons["sectionhome.status.\($0)"].frame.minY }
+        XCTAssertEqual(movieYs, movieYs.sorted(), "movie rows out of order")
     }
 
     @MainActor
@@ -90,6 +110,7 @@ final class SectionHomeUITests: XCTestCase {
         tap("sectionhome.status.playing", in: app)
         XCTAssertTrue(app.navigationBars["Playing"].waitForExistence(timeout: 15))
         tap("section.add", in: app)
+        tap("add.manual", in: app)
         let playing = app.buttons["editor.status.playing"]
         // The form is lazy, and the status rows start below the fold.
         for _ in 0..<4 where !playing.exists { app.swipeUp() }

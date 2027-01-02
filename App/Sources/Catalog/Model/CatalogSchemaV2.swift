@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 
+/// The catalog as version 0.3 stored it. Frozen: it is the source of the migration to V3.
 enum CatalogSchemaV2: VersionedSchema {
     static let versionIdentifier = Schema.Version(2, 0, 0)
     static var models: [any PersistentModel.Type] { [CatalogItem.self, CatalogIssue.self] }
@@ -65,8 +66,8 @@ enum CatalogSchemaV2: VersionedSchema {
         }
 
         var status: ItemStatus {
-            // A raw value this version does not know reads as the section's first status.
-            get { ItemStatus(rawValue: statusRaw) ?? section.statuses.first ?? .unread }
+            // A raw value this version does not know reads as the section's released status.
+            get { ItemStatus(rawValue: statusRaw) ?? section.releasedStatus }
             set { statusRaw = newValue.rawValue }
         }
 
@@ -77,11 +78,14 @@ enum CatalogSchemaV2: VersionedSchema {
     }
 }
 
-typealias CatalogItem = CatalogSchemaV2.CatalogItem
-
 enum CatalogMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [CatalogSchemaV1.self, CatalogSchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] {
+        [CatalogSchemaV1.self, CatalogSchemaV2.self, CatalogSchemaV3.self]
+    }
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: CatalogSchemaV1.self, toVersion: CatalogSchemaV2.self)]
+        [
+            .lightweight(fromVersion: CatalogSchemaV1.self, toVersion: CatalogSchemaV2.self),
+            .lightweight(fromVersion: CatalogSchemaV2.self, toVersion: CatalogSchemaV3.self),
+        ]
     }
 }

@@ -45,7 +45,7 @@ struct CatalogFilterTests {
         #expect(found.map(\.count) == [1, 2])
     }
 
-    @Test func browseDimensionsAndSectionsPerSection() {
+    @Test func browseDimensionsPerSection() {
         for section in [CatalogSection.books, .comics, .mangas] {
             #expect(section.browseDimensions == [.field(.series), .field(.authors), .field(.language), .year])
             #expect(section.browseDimensions.map { section.browseTitle(for: $0) }
@@ -58,9 +58,9 @@ struct CatalogFilterTests {
                     == ["Directors", "Actors", "Release Date"])
             #expect(section.browseSections == [.movies, .tvShows])
         }
-        #expect(CatalogSection.videogames.browseDimensions == [.field(.platform), .year])
+        #expect(CatalogSection.videogames.browseDimensions == [.field(.platform), .field(.region), .year])
         #expect(CatalogSection.videogames.browseDimensions.map { CatalogSection.videogames.browseTitle(for: $0) }
-                == ["Platform", "Release Date"])
+                == ["Platform", "Region", "Release Date"])
         #expect(CatalogSection.videogames.browseSections == [.videogames])
     }
 
@@ -150,11 +150,26 @@ struct CatalogFilterTests {
         }
     }
 
+    @Test func filterMergesLongAndShortSpellings() {
+        let items = ["Nintendo 3DS", "3DS", "Example Console"].map { name in
+            let game = item(name, section: .videogames)
+            game.platform = name
+            return game
+        }
+        let found = values(.field(.platform), items)
+        #expect(found.map(\.display) == ["3DS", "Example Console"])
+        #expect(found.map(\.count) == [2, 1])
+
+        var filter = CatalogFilter()
+        filter.select(found[0], for: .field(.platform))
+        #expect(filter.apply(items).map(\.title) == ["Nintendo 3DS", "3DS"])
+    }
+
     @Test func regionValuesUseRegionTitles() {
         let japan = item("A", section: .videogames)
         japan.region = .japan
         let none = item("B", section: .videogames)
-        #expect(values(.field(.region), [japan, none]).map(\.display) == ["Unassigned", "JAPAN"])
+        #expect(values(.field(.region), [japan, none]).map(\.display) == ["Unassigned", "NTSC-J"])
     }
 
     @Test func selectionKeepsItsTextWhenNothingMatches() throws {

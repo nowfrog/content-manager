@@ -270,6 +270,16 @@ class MappingTests(Fixture):
             self.assertIn(text, out)
 
 
+    def test_asia_region_becomes_no_region_without_an_issue(self):
+        self.write_games([game("G-1", "Test Game", region="ASIA")])
+        code, _, err = self.run_tool("--offline")
+        self.assertEqual(code, 0, err)
+        catalog = self.catalog()
+        self.assertEqual([i["region"] for i in catalog["items"] if i["section"] == "videogames"], [None])
+        self.assertEqual([i for i in catalog["issues"] if i["title"] == "Test Game"
+                          and i["kind"] != "cover"], [])
+
+
 class FailureTests(Fixture):
     def test_unknown_values_exit_1_listing_every_one(self):
         (self.dir / "BOOKBUDDY_1.backup").unlink()

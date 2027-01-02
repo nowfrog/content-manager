@@ -4,7 +4,7 @@ import OSLog
 /// The contents of `catalog.json`, the catalog's import and export format.
 struct CatalogArchive: Codable, Equatable, Sendable {
     static let formatName = "content-manager-catalog"
-    static let currentVersion = 1
+    static let currentVersion = 2
     private static let logger = Logger(subsystem: "com.nowfrog.contentmanager", category: "transfer")
 
     var format: String
@@ -95,13 +95,36 @@ struct ArchivedItem: Codable, Equatable, Sendable {
     var region: String?
     var externalIDs: ExternalIDs
     var tv: TVProgress?
+    // The rest is new in version 2.
+    /// "yyyy-MM-dd".
+    var releaseDate: String?
+    var show: ArchivedShow?
+    var episodes: [ArchivedEpisode] = []
+}
+
+/// What TVmaze says of a show.
+struct ArchivedShow: Codable, Equatable, Sendable {
+    var status: String?
+    var runtime: Int?
+    var network: String?
+    var tvmazeUpdated: Int?
+}
+
+struct ArchivedEpisode: Codable, Equatable, Sendable {
+    var tvmazeID: Int?
+    var season: Int
+    var number: Int
+    var title: String
+    /// "yyyy-MM-dd".
+    var airDate: String?
+    var watched: Bool
 }
 
 extension ArchivedItem {
     private enum CodingKeys: String, CodingKey {
         case id, section, title, year, status, notes, dateAdded, cover
         case authors, series, volume, language, directors, actors, platform, region
-        case externalIDs, tv
+        case externalIDs, tv, releaseDate, show, episodes
     }
 
     init(from decoder: any Decoder) throws {
@@ -130,6 +153,9 @@ extension ArchivedItem {
         region = try values.decodeIfPresent(String.self, forKey: .region)
         externalIDs = try values.decodeIfPresent(ExternalIDs.self, forKey: .externalIDs) ?? ExternalIDs()
         tv = try values.decodeIfPresent(TVProgress.self, forKey: .tv)
+        releaseDate = try values.decodeIfPresent(String.self, forKey: .releaseDate)
+        show = try values.decodeIfPresent(ArchivedShow.self, forKey: .show)
+        episodes = try values.decodeIfPresent([ArchivedEpisode].self, forKey: .episodes) ?? []
     }
 
     /// A number, the string "TBA", or null.
@@ -167,6 +193,9 @@ extension ArchivedItem {
         try values.encode(region, forKey: .region)
         try values.encode(externalIDs, forKey: .externalIDs)
         try values.encodeIfPresent(tv, forKey: .tv)
+        try values.encodeIfPresent(releaseDate, forKey: .releaseDate)
+        try values.encodeIfPresent(show, forKey: .show)
+        try values.encode(episodes, forKey: .episodes)
     }
 }
 
@@ -182,6 +211,8 @@ struct ArchivedIssue: Codable, Equatable, Sendable {
     var kind: String
     var title: String
     var detail: String
+    /// The item the issue is about, if known.
+    var itemID: UUID?
 }
 
 enum ArchiveError: LocalizedError {

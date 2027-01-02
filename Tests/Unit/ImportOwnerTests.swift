@@ -31,6 +31,31 @@ import Testing
     func remove() { try? FileManager.default.removeItem(at: directory) }
 }
 
+/// What the import's hooks were called for, in order.
+@MainActor private final class Events {
+    var list: [String] = []
+}
+
+@MainActor @Test(.timeLimit(.minutes(1))) func anImportWaitsForItsHookAndCallsTheOtherWhenItWorked() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let owner = fixture.owner
+    let events = Events()
+    owner.willImport = { events.list.append("will import, \(owner.runsStarted) started") }
+    owner.didImport = { events.list.append("did import, \(owner.runsStarted) started") }
+
+    #expect(try fixture.begin(.merge))
+    #expect(owner.isImporting)
+    try await fixture.finish()
+
+    #expect(events.list == ["will import, 0 started", "did import, 1 started"])
+    // The result is still shown, but nothing is being written any more.
+    #expect(owner.job != nil)
+    #expect(!owner.isImporting)
+    owner.job = nil
+    #expect(!owner.isImporting)
+}
+
 @MainActor @Test(.timeLimit(.minutes(1))) func beginStartsTheImportWithoutAnyScreen() async throws {
     let fixture = try Fixture()
     defer { fixture.remove() }

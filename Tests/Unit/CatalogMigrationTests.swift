@@ -70,6 +70,8 @@ private struct Written: Equatable {
         #expect(item.isbn == nil)
         #expect(item.tvNextEpisode == nil)
         #expect(item.tvAllAiredWatched == false)
+        #expect(item.episodes.isEmpty)
+        #expect(item.releaseDateISO == nil)
     }
     #expect(try container.mainContext.fetchCount(FetchDescriptor<CatalogIssue>()) == 0)
 }
@@ -106,4 +108,110 @@ private struct Written: Equatable {
     #expect(issues.first?.kind == "unmatched")
     #expect(issues.first?.title == "Show")
     #expect(issues.first?.detail == "No match")
+}
+
+/// Every stored value of a V2 item, in order, to compare before and after the migration.
+@MainActor private func v2Values(_ i: CatalogSchemaV2.CatalogItem) -> [String] {
+    let values: [Any] = [
+        i.id, i.sectionRaw, i.title, i.yearValue as Any, i.yearIsTBA, i.statusRaw, i.notes, i.dateAdded,
+        i.coverFileName as Any, i.authors, i.series, i.volume, i.language, i.directors, i.actors, i.platform,
+        i.regionRaw as Any, i.tmdbID as Any, i.imdbID as Any, i.tvmazeID as Any, i.igdbID as Any, i.isbn as Any,
+        i.tvNextEpisode as Any, i.tvAllAiredWatched,
+    ]
+    return values.map { String(describing: $0) }
+}
+
+/// The same values, read through the current schema.
+@MainActor private func migratedValues(_ i: CatalogItem) -> [String] {
+    let values: [Any] = [
+        i.id, i.sectionRaw, i.title, i.yearValue as Any, i.yearIsTBA, i.statusRaw, i.notes, i.dateAdded,
+        i.coverFileName as Any, i.authors, i.series, i.volume, i.language, i.directors, i.actors, i.platform,
+        i.regionRaw as Any, i.tmdbID as Any, i.imdbID as Any, i.tvmazeID as Any, i.igdbID as Any, i.isbn as Any,
+        i.tvNextEpisode as Any, i.tvAllAiredWatched,
+    ]
+    return values.map { String(describing: $0) }
+}
+
+private struct IssueValues: Equatable {
+    let id: UUID, kind: String, title: String, detail: String, createdAt: Date
+}
+
+/// Writes a store the way version 0.3 did: the V2 schema, without the V3 models.
+@MainActor private func writeV2Store(at url: URL) throws -> ([String], IssueValues) {
+    let schema = Schema(versionedSchema: CatalogSchemaV2.self)
+    let config = ModelConfiguration(CatalogStore.storeName, schema: schema, url: url, cloudKitDatabase: .none)
+    let container = try ModelContainer(for: schema, configurations: [config])
+
+    // Every property differs from its default, so that a default cannot pass for it.
+    let show = CatalogSchemaV2.CatalogItem(section: .tvShows, title: "Sample Show")
+    show.year = .year(2021)
+    show.status = .watching
+    show.notes = "Note"
+    show.dateAdded = Date(timeIntervalSince1970: 1_500_000_000)
+    show.coverFileName = "cover.jpg"
+    show.authors = ["An Author"]
+    show.series = "Series"
+    show.volume = "2"
+    show.language = "English"
+    show.directors = ["A Director", "Another Director"]
+    show.actors = ["An Actor"]
+    show.platform = "Platform"
+    show.region = .pal
+    show.tmdbID = 11
+    show.imdbID = "tt22"
+    show.tvmazeID = 33
+    show.igdbID = 44
+    show.isbn = "55"
+    show.tvNextEpisode = "S01E18"
+    show.tvAllAiredWatched = false
+    let issue = CatalogSchemaV2.CatalogIssue(kind: "unmatched", title: "Sample Show", detail: "No match")
+    issue.createdAt = Date(timeIntervalSince1970: 1_600_000_000)
+    container.mainContext.insert(show)
+    container.mainContext.insert(issue)
+    try container.mainContext.save()
+    return (v2Values(show), IssueValues(id: issue.id, kind: issue.kind, title: issue.title, detail: issue.detail,
+                                        createdAt: issue.createdAt))
+}
+
+@MainActor @Test func versionTwoStoreMigratesEverything() throws {
+    let dir = try makeDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("ContentManager.store")
+    let (writtenShow, writtenIssue) = try writeV2Store(at: url)
+
+    let container = try CatalogStore.makeContainer(inMemory: false, url: url)
+    let items = try container.mainContext.fetch(FetchDescriptor<CatalogItem>())
+    #expect(items.count == 1)
+    let show = try #require(items.first)
+    #expect(migratedValues(show) == writtenShow)
+    #expect(show.status == .watching)
+    #expect(show.region == .pal)
+    #expect(show.episodes.isEmpty)
+    #expect(show.releaseDateISO == nil)
+    #expect(show.releaseDay == nil)
+    #expect(show.tvShowStatus == nil)
+    #expect(show.tvRuntime == nil)
+    #expect(show.tvNetwork == nil)
+    #expect(show.tvmazeUpdated == nil)
+    #expect(show.releaseCheckedAt == nil)
+    #expect(try container.mainContext.fetchCount(FetchDescriptor<TVEpisode>()) == 0)
+
+    let issues = try container.mainContext.fetch(FetchDescriptor<CatalogIssue>())
+    #expect(issues.count == 1)
+    let issue = try #require(issues.first)
+    #expect(IssueValues(id: issue.id, kind: issue.kind, title: issue.title, detail: issue.detail,
+                        createdAt: issue.createdAt) == writtenIssue)
+    #expect(issue.itemID == nil)
+    #expect(issue.concerns(show))
+
+    // The migrated store opens again, and keeps what is added to it.
+    let episode = TVEpisode(season: 1, number: 18, title: "Episode 18")
+    container.mainContext.insert(episode)
+    episode.show = show
+    show.releaseDay = ReleaseDay(iso: "2027-12-18")
+    try container.mainContext.save()
+    let reopened = ModelContext(try CatalogStore.makeContainer(inMemory: false, url: url))
+    let again = try #require(try reopened.fetch(FetchDescriptor<CatalogItem>()).first)
+    #expect(again.episodes.map(\.code) == [EpisodeCode(season: 1, number: 18)])
+    #expect(again.releaseDateISO == "2027-12-18")
 }

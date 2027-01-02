@@ -35,7 +35,7 @@ BOOK_STATUSES = {1: "read", 0: "unread"}
 MOVIE_SECTIONS = {0: "movies", 1: "tvShows"}
 MOVIE_STATUSES = {1: "watched", 0: "didntWatch"}
 GAME_STATUSES = {"wishlist": "upcoming", "backlog": "backlog", "playing": "playing", "completed": "played"}
-GAME_REGIONS = {"PAL": "pal", "NTSC": "ntsc", "JAPAN": "japan", "": None}
+GAME_REGIONS = {"PAL": "pal", "NTSC": "ntsc", "JAPAN": "japan", "ASIA": None, "": None}
 PLATFORMS = {
     "pc": "PC", "ds": "Nintendo DS", "3ds": "Nintendo 3DS", "switch": "Nintendo Switch",
     "switch2": "Nintendo Switch 2", "ios": "iOS", "wii": "Wii", "wiiu": "Wii U", "gamecube": "GameCube",

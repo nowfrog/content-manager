@@ -32,7 +32,7 @@ extension CatalogSection {
         switch self {
         case .books, .comics, .mangas: [.field(.series), .field(.authors), .field(.language), .year]
         case .movies, .tvShows: [.field(.directors), .field(.actors), .year]
-        case .videogames: [.field(.platform), .year]
+        case .videogames: [.field(.platform), .field(.region), .year]
         }
     }
 
@@ -134,6 +134,12 @@ struct CatalogFilter: Equatable {
         ItemStatus.allCases.firstIndex { $0.rawValue == key } ?? ItemStatus.allCases.count
     }
 
+    /// The form shared by every spelling of a value.
+    static func key(of value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
     /// An item's values for a dimension: never empty, "Unassigned" when it has none.
     private static func entries(of item: CatalogItem, for dimension: FilterDimension) -> [(key: String, display: String)] {
         let raw: [String]
@@ -157,7 +163,11 @@ struct CatalogFilter: Equatable {
         let found = raw.compactMap { value -> (key: String, display: String)? in
             let display = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !display.isEmpty else { return nil }
-            return (display.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil), display)
+            // A platform's long and short spellings are one value, shown by its code.
+            if dimension == .field(.platform), let platform = GamePlatform.resolve(display) {
+                return (platform.rawValue, platform.code)
+            }
+            return (key(of: display), display)
         }
         return found.isEmpty ? [("", unassigned)] : found
     }

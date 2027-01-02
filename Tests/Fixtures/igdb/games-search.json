@@ -1,0 +1,20 @@
+[
+  {
+    "id": 93001,
+    "name": "Example Game",
+    "first_release_date": 1829172600,
+    "cover": { "id": 1, "image_id": "co0000x" },
+    "platforms": [
+      { "id": 1, "name": "Nintendo Switch" },
+      { "id": 2, "name": "PlayStation 5" }
+    ],
+    "game_localizations": [
+      { "id": 1, "name": "Example Game Europe", "region": { "id": 4, "identifier": "EU", "name": "Europe" } },
+      { "id": 2, "name": "Example Gemu", "region": { "id": 3, "identifier": "ja-JP", "name": "Japan" } },
+      { "id": 3, "name": "Example Game Elsewhere", "region": { "id": 2, "identifier": "ko-KR", "name": "Korea" } },
+      { "id": 4, "region": { "id": 4, "identifier": "EU", "name": "Europe" } },
+      { "id": 5, "name": "Example Game Nowhere" }
+    ]
+  },
+  { "id": 93002, "name": "Undated Example" }
+]

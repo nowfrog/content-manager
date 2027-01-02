@@ -1,0 +1,7 @@
+{
+  "numFound": 2,
+  "docs": [
+    { "key": "/works/OL900001W", "title": "Example Book", "first_publish_year": 2019, "cover_i": 800001, "isbn": ["0000000000", "9780000000002"] },
+    { "key": "/works/OL900002W", "title": "Bare Example" }
+  ]
+}

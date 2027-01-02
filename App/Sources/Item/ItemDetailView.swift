@@ -9,10 +9,14 @@ struct ItemDetailView: View {
     @State private var showsCoverPicker = false
     @State private var showsCoverViewer = false
     @State private var confirmsDelete = false
+    @State private var asksToClearTicks = false
     /// True while a picked image is being read.
     @State private var isLoadingCover = false
     @State private var isSavingCover = false
     @State private var errorMessage: String?
+
+    @Namespace private var coverTransition
+    private static let coverTransitionID = "cover"
 
     @Environment(\.dismiss) private var dismiss
 
@@ -37,8 +41,16 @@ struct ItemDetailView: View {
         ScrollView {
             VStack(spacing: 24) {
                 cover
-                heading
+                VStack(spacing: 8) {
+                    heading
+                    if item.section == .tvShows { TVShowHeader(show: item) }
+                }
                 statusButtons
+                    .clearTicksQuestion(isPresented: $asksToClearTicks, of: item) { reportSaveFailure() }
+                if item.section == .tvShows {
+                    TVShowSeasons(show: item) { reportSaveFailure() }
+                        .disabled(isChangingCover)
+                }
                 fields
             }
             .padding()
@@ -54,7 +66,9 @@ struct ItemDetailView: View {
         }
         .fullScreenCover(isPresented: $showsCoverViewer) {
             if let fileName = item.coverFileName {
+                // Zooms out of the cover and back into it, like Photos.
                 CoverViewer(fileName: fileName, title: item.title)
+                    .navigationTransition(.zoom(sourceID: Self.coverTransitionID, in: coverTransition))
             }
         }
     }
@@ -62,18 +76,30 @@ struct ItemDetailView: View {
     // MARK: - Cover and heading
 
     /// Tapping the cover opens it full screen; a placeholder has nothing to open.
+    /// Only the image itself takes the tap: its hit area is exactly its clipped shape.
     @ViewBuilder
     private var cover: some View {
         if item.coverFileName != nil {
-            Button { showsCoverViewer = true } label: { coverArt }
-                .buttonStyle(.plain)
+            coverArt
+                .matchedTransitionSource(id: Self.coverTransitionID, in: coverTransition) { source in
+                    source.clipShape(.rect(cornerRadius: 18))
+                }
+                .contentShape(.rect(cornerRadius: 18))
+                .onTapGesture { openCover() }
                 .disabled(isChangingCover)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Shows the cover full screen")
+                .accessibilityAction { openCover() }
                 .accessibilityIdentifier("detail.cover")
         } else {
             coverArt
                 .accessibilityIdentifier("detail.cover")
         }
+    }
+
+    private func openCover() {
+        guard !isChangingCover else { return }
+        showsCoverViewer = true
     }
 
     private var coverArt: some View {
@@ -159,12 +185,16 @@ struct ItemDetailView: View {
     // MARK: - Fields
 
     private struct FilledField: Identifiable {
-        let id: ManualField
+        let id: String
+        let title: String
+        let systemImage: String
         let value: String
+        /// The stored platform, whose logo goes before the value.
+        var platform: String?
     }
 
     private var filledFields: [FilledField] {
-        item.section.manualFields.compactMap { field -> FilledField? in
+        var rows = item.section.manualFields.compactMap { field -> FilledField? in
             let value = switch field {
             case .authors: item.authors.joined(separator: ", ")
             case .series: item.series
@@ -172,11 +202,19 @@ struct ItemDetailView: View {
             case .language: item.language
             case .directors: item.directors.joined(separator: ", ")
             case .actors: item.actors.joined(separator: ", ")
-            case .platform: item.platform
+            case .platform: GamePlatform.displayName(item.platform)
             case .region: item.region?.title ?? ""
             }
-            return value.isEmpty ? nil : FilledField(id: field, value: value)
+            guard !value.isEmpty else { return nil }
+            return FilledField(id: field.rawValue, title: field.title, systemImage: field.systemImage, value: value,
+                               platform: field == .platform ? item.platform : nil)
         }
+        let release = ReleaseText.text(for: item, today: AppDay.today())
+        if !release.isEmpty {
+            rows.append(FilledField(id: "releaseDate", title: item.section.browseTitle(for: .year),
+                                    systemImage: FilterDimension.year.systemImage, value: release))
+        }
+        return rows
     }
 
     @ViewBuilder
@@ -186,11 +224,19 @@ struct ItemDetailView: View {
             card {
                 ForEach(rows) { row in
                     if row.id != rows.first?.id { Divider() }
-                    LabeledContent(row.id.title) {
-                        Text(row.value).multilineTextAlignment(.trailing)
+                    LabeledContent {
+                        HStack(spacing: 8) {
+                            if let platform = row.platform {
+                                PlatformIcon(stored: platform)
+                                    .foregroundStyle(item.section.accentColor)
+                            }
+                            Text(row.value).multilineTextAlignment(.trailing)
+                        }
+                    } label: {
+                        FieldLabel(title: row.title, systemImage: row.systemImage, section: item.section)
                     }
                     .padding(.vertical, 14)
-                    .accessibilityIdentifier("detail.field.\(row.id.rawValue)")
+                    .accessibilityIdentifier("detail.field.\(row.id)")
                 }
             }
         }
@@ -245,13 +291,23 @@ struct ItemDetailView: View {
 
     private func setStatus(_ status: ItemStatus) {
         guard item.status != status, let context = item.modelContext else { return }
-        item.status = status
+        var followUp = StatusFollowUp.none
+        if item.section == .tvShows {
+            followUp = ShowTicks.setStatus(status, of: item, today: AppDay.today())
+        } else {
+            item.status = status
+        }
         do {
             try context.save()
+            asksToClearTicks = followUp == .askToClearTicks
         } catch {
             context.rollback()
-            errorMessage = "Couldn't save changes."
+            reportSaveFailure()
         }
+    }
+
+    private func reportSaveFailure() {
+        errorMessage = "Couldn't save changes."
     }
 
     /// Changes only the cover, or removes it when `data` is nil.

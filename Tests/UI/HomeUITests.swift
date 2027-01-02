@@ -3,7 +3,7 @@ import XCTest
 final class HomeUITests: XCTestCase {
     private let ids = ["books", "comics", "mangas", "movies", "tvShows", "videogames"]
     private let labels = ["Books", "Comics", "Mangas", "Movies", "TV Shows", "Videogames"]
-    private let tabs = ["Library", "Add", "Search", "Settings"]
+    private let tabs = ["Library", "Search", "Settings"]
 
     /// Launches with an in-memory store; `seed` adds the sample catalog.
     @MainActor
@@ -25,13 +25,13 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor
-    func testTabBarHasFourTabsInOrder() {
+    func testTabBarHasThreeTabsInOrder() {
         let app = launch()
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 15))
         for label in tabs { XCTAssertTrue(tab(label, in: app).waitForExistence(timeout: 15), "tab \(label) missing") }
         let buttons = bar.buttons.allElementsBoundByIndex
-        XCTAssertEqual(buttons.count, 4)
+        XCTAssertEqual(buttons.count, 3)
         let ordered = buttons.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
         XCTAssertEqual(ordered, tabs)
         // `Tab.accessibilityIdentifier("tab.*")` is set in RootTabView, but on the iOS 26 simulator
@@ -126,25 +126,6 @@ final class HomeUITests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "zzzz".count) + "d\n")
         XCTAssertTrue(noResults.waitForNonExistence(timeout: 15))
         snapshot(app, named: "14-Search-Covers")
-    }
-
-    @MainActor
-    func testAddTabListsSixSections() {
-        let app = launch()
-        let addTab = tab("Add", in: app)
-        XCTAssertTrue(addTab.waitForExistence(timeout: 15))
-        addTab.tap()
-        XCTAssertTrue(app.navigationBars["Add"].waitForExistence(timeout: 15))
-        for (id, label) in zip(ids, labels) {
-            let row = app.buttons["add.section.\(id)"]
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "add row \(id) missing")
-            XCTAssertTrue(row.label.contains(label))
-        }
-        let ys = ids.map { app.buttons["add.section.\($0)"].frame.minY }
-        XCTAssertEqual(ys, ys.sorted())
-        snapshot(app, named: "01c-Add")
-        app.buttons["add.section.movies"].tap()
-        XCTAssertTrue(app.staticTexts["Add Movie"].waitForExistence(timeout: 15))
     }
 
     @MainActor

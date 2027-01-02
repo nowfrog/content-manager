@@ -21,7 +21,7 @@ struct SectionHomeView: View {
                 }
             }
             .sheet(isPresented: $showsEditor) {
-                ItemEditorView(mode: .add(section))
+                AddSearchView(section: section, status: nil)
             }
     }
 }
@@ -42,30 +42,43 @@ private struct SectionHomeList: View {
         let counts = items.reduce(into: [ItemStatus: Int]()) { $0[$1.status, default: 0] += 1 }
         List {
             Section {
-                row("All", systemImage: "tray.full", tint: section.tileColors.0, count: items.count,
-                    scope: CatalogScope(section: section))
+                row("All", systemImage: "tray.full", tint: section.accentColor, count: items.count,
+                    value: CatalogScope(section: section))
                     .accessibilityIdentifier("sectionhome.all")
                 ForEach(section.statuses, id: \.self) { status in
-                    row(status.title, systemImage: "circle.fill", tint: status.color,
-                        count: counts[status, default: 0],
-                        scope: CatalogScope(section: section, status: status))
+                    statusRow(status, count: counts[status, default: 0])
                         .accessibilityIdentifier("sectionhome.status.\(status.rawValue)")
                 }
             }
             Section("Filters") {
                 ForEach(section.browseDimensions, id: \.self) { dimension in
-                    NavigationLink(section.browseTitle(for: dimension),
-                                   value: FilterBrowse(section: section, dimension: dimension))
-                        .accessibilityIdentifier("sectionhome.filter.\(dimension.id)")
+                    let title = section.browseTitle(for: dimension)
+                    NavigationLink(value: FilterBrowse(section: section, dimension: dimension)) {
+                        FieldLabel(title: title, systemImage: dimension.systemImage, section: section)
+                    }
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier("sectionhome.filter.\(dimension.id)")
                 }
             }
         }
         .listStyle(.insetGrouped)
     }
 
+    /// Watching TV shows has a screen of its own; the other statuses lead to a grid.
+    @ViewBuilder
+    private func statusRow(_ status: ItemStatus, count: Int) -> some View {
+        if section == .tvShows && status == .watching {
+            row(status.title, systemImage: status.systemImage, tint: status.color, count: count,
+                value: WatchingDestination())
+        } else {
+            row(status.title, systemImage: status.systemImage, tint: status.color, count: count,
+                value: CatalogScope(section: section, status: status))
+        }
+    }
+
     private func row(_ title: String, systemImage: String, tint: Color, count: Int,
-                     scope: CatalogScope) -> some View {
-        NavigationLink(value: scope) {
+                     value: some Hashable) -> some View {
+        NavigationLink(value: value) {
             LabeledContent {
                 Text(count, format: .number)
             } label: {

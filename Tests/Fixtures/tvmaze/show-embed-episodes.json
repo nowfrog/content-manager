@@ -1,0 +1,20 @@
+{
+  "id": 90001,
+  "name": "Sample Show",
+  "status": "Running",
+  "runtime": 50,
+  "averageRuntime": 51,
+  "premiered": "2025-03-04",
+  "network": { "id": 9001, "name": "Example Network" },
+  "webChannel": null,
+  "externals": { "tvrage": null, "thetvdb": 800001, "imdb": "tt0000001" },
+  "image": null,
+  "updated": 1798700000,
+  "_embedded": {
+    "episodes": [
+      { "id": 700001, "name": "First Example", "season": 1, "number": 1, "type": "regular", "airdate": "2025-03-04", "runtime": 50 },
+      { "id": 700002, "name": "Sample Special", "season": 1, "number": null, "type": "significant_special", "airdate": "2025-03-11", "runtime": 30 },
+      { "id": 700003, "name": "TBA", "season": 2, "number": 1, "type": "regular", "airdate": "", "runtime": null }
+    ]
+  }
+}

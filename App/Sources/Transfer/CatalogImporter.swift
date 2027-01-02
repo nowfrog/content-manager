@@ -67,10 +67,11 @@ final class CatalogImporter {
         let archive = try reader.catalog()
         let plan = ImportPlan.make(from: archive)
         let items = mode == .merge ? try withoutDuplicates(plan.items) : plan.items
-        var issues = plan.issues
+        var issues = try kept(plan, of: archive, importing: items, mode: mode)
         /// The file names of the covers stored so far, by item.
         var covers: [UUID: String] = [:]
         var oldCovers: [String] = []
+        var issueCount = 0
         do {
             // One cover at a time: a whole catalog of them would not fit in memory.
             let withCover = items.compactMap { item in item.coverPath.map { (item: item, path: $0) } }
@@ -80,7 +81,8 @@ final class CatalogImporter {
                 } catch CoverError.notAnImage {
                     Self.logger.error("Not an image, the cover of: \(item.title)")
                     issues.append(ArchivedIssue(kind: "import", title: item.title,
-                                                detail: "Couldn't use the cover of '\(item.title)'."))
+                                                detail: "Couldn't use the cover of '\(item.title)'.",
+                                                itemID: item.id))
                 } catch {
                     Self.logger.error("Could not import the cover of: \(item.title)")
                     throw CoverImportError(title: item.title, underlying: error)
@@ -111,9 +113,7 @@ final class CatalogImporter {
                 item.coverFileName = covers[planned.id]
             }
             replaced.values.forEach { context.delete($0) }
-            for issue in issues {
-                context.insert(CatalogIssue(kind: issue.kind, title: issue.title, detail: issue.detail))
-            }
+            issueCount = try store(issues, mode: mode)
             try save(context)
         } catch {
             Self.logger.error("Import failed: \(String(describing: error), privacy: .public)")
@@ -127,7 +127,56 @@ final class CatalogImporter {
                              duplicatesSkipped: plan.items.count - items.count,
                              skipped: archive.items.count - plan.items.count,
                              coversAdded: covers.count,
-                             issues: issues.count)
+                             issues: issueCount)
+    }
+
+    /// The plan's issues, about nothing that is not in the catalog after the import: those found
+    /// about an item skipped as a duplicate go, and those of the file naming no item are unlinked.
+    private func kept(_ plan: ImportPlan, of archive: CatalogArchive, importing items: [ImportPlan.PlannedItem],
+                      mode: ImportMode) throws -> [ArchivedIssue] {
+        var present = Set(items.map(\.id))
+        let skipped = Set(plan.items.map(\.id)).subtracting(present)
+        if mode == .merge {
+            present.formUnion(try context.fetch(FetchDescriptor<CatalogItem>()).map(\.id))
+        }
+        // The plan puts the file's issues first, then its own.
+        let ofFile = plan.issues.prefix(archive.issues.count).map { issue in
+            var issue = issue
+            if let id = issue.itemID, !present.contains(id) { issue.itemID = nil }
+            return issue
+        }
+        let found = plan.issues.dropFirst(archive.issues.count).filter { issue in
+            issue.itemID.map { !skipped.contains($0) } ?? true
+        }
+        return ofFile + found
+    }
+
+    /// Replace clears what earlier imports reported; Merge adds no issue twice. Returns how many
+    /// were added.
+    private func store(_ issues: [ArchivedIssue], mode: ImportMode) throws -> Int {
+        struct Key: Hashable {
+            let kind, title, detail: String
+        }
+        var known: Set<Key> = []
+        for stored in try context.fetch(FetchDescriptor<CatalogIssue>()) {
+            switch mode {
+            case .replace:
+                if stored.kind == "import" || stored.kind == "unmatched" { context.delete(stored) }
+            case .merge:
+                known.insert(Key(kind: stored.kind, title: stored.title, detail: stored.detail))
+            }
+        }
+        var added = 0
+        for issue in issues {
+            if mode == .merge,
+               !known.insert(Key(kind: issue.kind, title: issue.title, detail: issue.detail)).inserted {
+                continue
+            }
+            context.insert(CatalogIssue(kind: issue.kind, title: issue.title, detail: issue.detail,
+                                        itemID: issue.itemID))
+            added += 1
+        }
+        return added
     }
 
     /// Resizing and encoding are slow: they run off the main actor.
@@ -204,5 +253,21 @@ final class CatalogImporter {
         item.isbn = planned.isbn
         item.tvNextEpisode = planned.tvNextEpisode
         item.tvAllAiredWatched = planned.tvAllAiredWatched
+        item.releaseDay = planned.releaseDay
+        item.tvShowStatus = planned.show?.status
+        item.tvRuntime = planned.show?.runtime
+        item.tvNetwork = planned.show?.network
+        item.tvmazeUpdated = planned.show?.tvmazeUpdated
+        // A rewritten item is due for a new release check.
+        item.releaseCheckedAt = nil
+        // The file's episodes take the place of those of a rewritten item.
+        for episode in Array(item.episodes) { context.delete(episode) }
+        for source in planned.episodes {
+            let episode = TVEpisode(season: source.season, number: source.number, title: source.title,
+                                    airDateISO: source.airDate?.iso, watched: source.watched,
+                                    tvmazeID: source.tvmazeID)
+            context.insert(episode)
+            episode.show = item
+        }
     }
 }

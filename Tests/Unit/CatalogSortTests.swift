@@ -12,71 +12,26 @@ struct CatalogSortTests {
         return item
     }
 
-    @Test func sortTitlesAreInEnglish() {
-        #expect(CatalogSort.allCases.map(\.title) == ["Title", "Year", "Date Added"])
-    }
-
-    @Test func sortByTitleIgnoresCaseAndAccents() {
+    @Test func byTitleIgnoresCaseAndAccents() {
         let items = ["éclair", "Apple", "banana"].map { item($0) }
-        #expect(CatalogSort.title.sorted(items, ascending: true).map(\.title) == ["Apple", "banana", "éclair"])
-        #expect(CatalogSort.title.sorted(items, ascending: false).map(\.title) == ["éclair", "banana", "Apple"])
+        #expect(CatalogSort.byTitle(items).map(\.title) == ["Apple", "banana", "éclair"])
     }
 
     /// Plain `<` would give Banana, apple, zebra, éclair.
-    @Test func sortByTitleIsCaseAndAccentInsensitive() {
+    @Test func byTitleIsCaseAndAccentInsensitive() {
         let items = ["zebra", "éclair", "apple", "Banana"].map { item($0) }
-        #expect(CatalogSort.title.sorted(items, ascending: true).map(\.title) == ["apple", "Banana", "éclair", "zebra"])
-        #expect(CatalogSort.title.sorted(items, ascending: false).map(\.title) == ["zebra", "éclair", "Banana", "apple"])
+        #expect(CatalogSort.byTitle(items).map(\.title) == ["apple", "Banana", "éclair", "zebra"])
     }
 
-    @Test func sortByYearPutsTBAThenNoneLast() {
-        let items = [
-            item("Unknown"),
-            item("Announced", year: .tba),
-            item("Newer", year: .year(2001)),
-            item("Older B", year: .year(1990)),
-            item("Older A", year: .year(1990)),
-        ]
-        #expect(CatalogSort.year.sorted(items, ascending: true).map(\.title)
-                == ["Older A", "Older B", "Newer", "Announced", "Unknown"])
-    }
-
-    /// Descending: TBA is the most recent, a missing year stays last, ties stay alphabetical.
-    @Test func sortByYearDescendingKeepsNoneLast() {
-        let items = [
-            item("Unknown"),
-            item("Older B", year: .year(1990)),
-            item("Announced", year: .tba),
-            item("Older A", year: .year(1990)),
-            item("Newer", year: .year(2001)),
-        ]
-        #expect(CatalogSort.year.sorted(items, ascending: false).map(\.title)
-                == ["Announced", "Newer", "Older A", "Older B", "Unknown"])
-    }
-
-    @Test func sortByDateAddedNewestFirst() {
-        let items = [item("Middle", added: 200), item("Oldest", added: 100), item("Newest", added: 300)]
-        #expect(CatalogSort.dateAdded.sorted(items, ascending: false).map(\.title) == ["Newest", "Middle", "Oldest"])
-        #expect(CatalogSort.dateAdded.sorted(items, ascending: true).map(\.title) == ["Oldest", "Middle", "Newest"])
-    }
-
-    @Test(arguments: CatalogSort.allCases, [true, false])
-    func equalKeysComeOutInTheSameOrderForAnyInput(sort: CatalogSort, ascending: Bool) {
+    @Test func equalTitlesComeOutInTheSameOrderForAnyInput() {
         let items = ["Beta", "alpha", "Gamma", "Same", "Same", "Same"].map { item($0, year: .year(2000)) }
-        let expected = sort.sorted(items, ascending: ascending).map(\.id)
-        #expect(sort.sorted(items.reversed(), ascending: ascending).map(\.id) == expected)
+        let expected = CatalogSort.byTitle(items).map(\.id)
+        #expect(CatalogSort.byTitle(items.reversed()).map(\.id) == expected)
         for _ in 0..<20 {
-            #expect(sort.sorted(items.shuffled(), ascending: ascending).map(\.id) == expected)
+            #expect(CatalogSort.byTitle(items.shuffled()).map(\.id) == expected)
         }
-    }
-
-    /// Items added at the same moment run by title, then `id`, in both directions.
-    @Test(arguments: [true, false])
-    func equalDatesAreOrderedByTitleThenID(ascending: Bool) {
-        let items = ["Same", "beta", "Same", "Alpha"].map { item($0, added: 100) }
-        let sorted = CatalogSort.dateAdded.sorted(items, ascending: ascending)
-        #expect(sorted.map(\.title) == ["Alpha", "beta", "Same", "Same"])
-        #expect(sorted[2].id.uuidString < sorted[3].id.uuidString)
+        #expect(expected[3].uuidString < expected[4].uuidString)
+        #expect(expected[4].uuidString < expected[5].uuidString)
     }
 
     @Test func coverSubtitleIsTheSectionsCreatorField() {
