@@ -38,6 +38,9 @@ final class SettingsUITests: XCTestCase {
     private func expectStatus(_ id: String, _ expected: String, in app: XCUIApplication) {
         let status = app.staticTexts["settings.key.\(id).status"]
         XCTAssertTrue(status.waitForExistence(timeout: 5))
+        // Usually it already says so; the waiter first looks after a second, and on a slow
+        // runner that has run past the timeout.
+        if status.label == expected { return }
         let predicate = NSPredicate(format: "label == %@", expected)
         let exp = XCTNSPredicateExpectation(predicate: predicate, object: status)
         XCTAssertEqual(XCTWaiter().wait(for: [exp], timeout: 5), .completed,
@@ -51,8 +54,53 @@ final class SettingsUITests: XCTestCase {
             expectStatus(id, "Not set", in: app)
         }
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Comic Vine")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["settings.version"].label.hasPrefix("0.3.1"))
         snapshot(app, named: "03-Settings")
+        // The version is the last row and can start below the screen.
+        let version = app.staticTexts["settings.version"]
+        if !version.exists { app.swipeUp() }
+        XCTAssertTrue(version.label.hasPrefix("0.3.1"))
+    }
+
+    @MainActor
+    func testReleaseNotificationsIsOnByDefault() {
+        let app = launchToSettings()
+        let toggle = app.switches["settings.releaseNotifications"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        XCTAssertEqual(toggle.value as? String, "1")
+    }
+
+    @MainActor
+    func testDeleteContentDeletesTheChosenSection() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedSampleCatalog"]
+        app.launch()
+        // The Library is left on the page of what is about to be deleted.
+        let comics = app.buttons["home.section.comics"]
+        XCTAssertTrue(comics.waitForExistence(timeout: 15))
+        comics.tap()
+        XCTAssertTrue(app.buttons["sectionhome.all"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["Settings"].tap()
+        let row = app.buttons["settings.deleteContent"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        row.tap()
+
+        let delete = app.buttons["deletecontent.delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 15))
+        XCTAssertFalse(delete.isEnabled)
+        app.buttons["deletecontent.section.comics"].tap()
+        XCTAssertTrue(delete.isEnabled)
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete 7 items?"].waitForExistence(timeout: 15))
+        snapshot(app, named: "19-Delete-Content")
+        app.buttons["Delete 7 Items"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15))
+
+        app.tabBars.buttons["Library"].tap()
+        XCTAssertTrue(comics.waitForExistence(timeout: 15))
+        comics.tap()
+        let all = app.buttons["sectionhome.all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        XCTAssertEqual(all.value as? String, "0")
     }
 
     @MainActor
