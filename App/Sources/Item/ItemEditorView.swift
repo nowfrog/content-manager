@@ -21,6 +21,8 @@ struct ItemEditorView: View {
     @State private var isSaving = false
     @State private var errorTitle = ""
     @State private var errorMessage: String?
+    /// Asked once the show is saved; the editor closes with the answer.
+    @State private var asksToClearTicks = false
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -62,6 +64,10 @@ struct ItemEditorView: View {
                     Button("Save") { save() }
                         .disabled(draft.validationMessage != nil || isLoadingCover || isSaving)
                         .accessibilityIdentifier("editor.save")
+                        .clearTicksQuestion(isPresented: $asksToClearTicks, of: editedItem) {
+                            errorTitle = "Couldn't Save"
+                            errorMessage = "The episodes couldn't be unmarked. Please try again."
+                        }
                 }
             }
             .alert(errorTitle, isPresented: Binding(
@@ -69,6 +75,10 @@ struct ItemEditorView: View {
             ) {} message: {
                 Text(errorMessage ?? "")
             }
+        }
+        // Answered or dismissed, the question ends the editing; a failure stays on screen.
+        .onChange(of: asksToClearTicks) { wasAsking, isAsking in
+            if wasAsking, !isAsking, errorMessage == nil { dismiss() }
         }
         // A swipe must not throw away what was typed.
         .interactiveDismissDisabled(draft != original || isSaving)
@@ -79,6 +89,10 @@ struct ItemEditorView: View {
         case .add: "Add \(section.singularTitle)"
         case .edit: "Edit"
         }
+    }
+
+    private var editedItem: CatalogItem? {
+        if case .edit(let item) = mode { item } else { nil }
     }
 
     // MARK: - Cover
@@ -311,7 +325,10 @@ struct ItemEditorView: View {
                 case .add(let section, _):
                     try await insert(into: section)
                 case .edit(let item):
-                    try await draft.apply(to: item, coverStore: .shared)
+                    if try await draft.apply(to: item, coverStore: .shared) == .askToClearTicks {
+                        asksToClearTicks = true
+                        return
+                    }
                 }
                 dismiss()
             } catch {

@@ -80,11 +80,26 @@ struct ItemDraft: Equatable {
     /// Writes the draft to an item of the catalog and saves it. The old cover files are
     /// deleted only once the change is stored. Throws `ItemGone`, leaving no new files,
     /// if the item was deleted in the meantime.
+    ///
+    /// A TV show's new status is set by `ShowTicks`, once the other fields are stored, and what
+    /// the screen must then do is returned. If only that fails to save, the other fields stay.
+    @discardableResult
     @MainActor
-    func apply(to item: CatalogItem, coverStore: CoverStore) async throws {
+    func apply(to item: CatalogItem, coverStore: CoverStore,
+               today: ReleaseDay = AppDay.today()) async throws -> StatusFollowUp {
         try checkValid()
+        let isShow = item.section == .tvShows
         try await Self.commit(to: item, coverData: pendingCoverData, removeCover: removeCover,
-                              coverStore: coverStore) { write(to: $0) }
+                              coverStore: coverStore) { write(to: $0, includingStatus: !isShow) }
+        guard isShow, item.status != status, let context = item.modelContext else { return .none }
+        let followUp = ShowTicks.setStatus(status, of: item, today: today)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        return followUp
     }
 
     /// Replaces an item's cover, or removes it when `data` is nil, and saves. Nothing else is
@@ -153,10 +168,10 @@ struct ItemDraft: Equatable {
     }
 
     @MainActor
-    private func write(to item: CatalogItem) {
+    private func write(to item: CatalogItem, includingStatus: Bool = true) {
         item.title = Self.normalized(title)
         item.year = ItemYear.parse(yearText) ?? ItemYear.none
-        item.status = status
+        if includingStatus { item.status = status }
         item.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         item.series = Self.normalized(series)
         item.volume = Self.normalized(volume)
