@@ -202,3 +202,111 @@ private func tmdbTV(_ fixture: String) -> (TMDBProvider, StubHTTPClient) {
     #expect(try context.fetch(FetchDescriptor<CatalogIssue>()).count == 1)
     #expect(other.modelContext != nil)
 }
+
+// MARK: - TVmaze: cancellation and TMDB failures
+
+/// A TVmaze whose lookups wait until they are cancelled, then fail as a cancelled request does.
+private struct HangingLookupProvider: EpisodeProvider {
+    func show(id: Int) async throws(ProviderError) -> ShowDetails { throw .server(404) }
+    func searchShows(_ q: String) async throws(ProviderError) -> [SearchResult] { [] }
+    func updatedShows(_ window: UpdatesWindow) async throws(ProviderError) -> [Int: Int] { [:] }
+    func lookup(imdb: String?, thetvdb: Int?) async throws(ProviderError) -> Int? {
+        do {
+            try await Task.sleep(for: .seconds(60))
+        } catch {
+            throw ProviderError.from(error)
+        }
+        return nil
+    }
+}
+
+@MainActor @Test func aCancelledLookupFilesNoIssue() async throws {
+    let container = try CatalogStore.makeContainer(inMemory: true)
+    let context = ModelContext(container)
+    let show = CatalogItem(section: .tvShows, title: "Sample Show")
+    context.insert(show)
+    try context.save()
+
+    let task = Task { @MainActor in
+        await TVmazeResolver().link(show, ids: OnlineIDs(imdb: "tt0000002"), tmdb: nil,
+                                    tvmaze: HangingLookupProvider(), context: context,
+                                    notifier: RecordingNotifier(), today: tvToday)
+    }
+    try await Task.sleep(for: .milliseconds(100))
+    task.cancel()
+    await task.value
+
+    #expect(try context.fetch(FetchDescriptor<CatalogIssue>()).isEmpty)
+}
+
+@MainActor @Test func aTMDBFailureStillTriesTheKnownIMDbID() async throws {
+    let container = try CatalogStore.makeContainer(inMemory: true)
+    let context = ModelContext(container)
+    let show = CatalogItem(section: .tvShows, title: "Sample Show")
+    context.insert(show)
+    try context.save()
+    let tvmaze = FakeEpisodeProvider([ShowDetails(
+        id: 100, name: "Sample Show", premiered: nil, status: "Running", runtime: nil, network: nil,
+        updated: 1, episodes: [remoteEp(1, 1, "2026-06-01")])])
+    tvmaze.setLookup(imdb: "tt0000002", to: 100)
+    let tmdb = TMDBProvider(kind: .tv, token: "test-token",
+                            http: StubHTTPClient(failure: URLError(.notConnectedToInternet)))
+
+    await TVmazeResolver().link(show, ids: OnlineIDs(tmdb: 92001, imdb: "tt0000002"), tmdb: tmdb,
+                                tvmaze: tvmaze, context: context, notifier: RecordingNotifier(), today: tvToday)
+    #expect(show.tvmazeID == 100)
+    #expect(try context.fetch(FetchDescriptor<CatalogIssue>()).isEmpty)
+
+    // Without one, the issue blames TMDB, not TVmaze.
+    let other = CatalogItem(section: .tvShows, title: "Other Show")
+    context.insert(other)
+    try context.save()
+    await TVmazeResolver().link(other, ids: OnlineIDs(tmdb: 92001), tmdb: tmdb, tvmaze: FakeEpisodeProvider(),
+                                context: context, notifier: RecordingNotifier(), today: tvToday)
+    let issues = try context.fetch(FetchDescriptor<CatalogIssue>())
+    #expect(issues.map(\.itemID) == [other.id])
+    #expect(issues.first?.detail
+        == "'Other Show' isn't linked to TVmaze: couldn't reach TMDB. Use Link to TVmaze… on its page.")
+}
+
+@MainActor @Test func aLinkMadeByHandDuringTheLookupStays() async throws {
+    let container = try CatalogStore.makeContainer(inMemory: true)
+    let context = ModelContext(container)
+    let show = CatalogItem(section: .tvShows, title: "Sample Show")
+    context.insert(show)
+    try context.save()
+    let tvmaze = FakeEpisodeProvider()
+    tvmaze.setLookup(imdb: "tt0000002", to: 100)
+    // Linked by hand to another show before the lookup answers.
+    show.tvmazeID = 200
+
+    await TVmazeResolver().link(show, ids: OnlineIDs(imdb: "tt0000002"), tmdb: nil, tvmaze: tvmaze,
+                                context: context, notifier: RecordingNotifier(), today: tvToday)
+
+    #expect(show.tvmazeID == 200)
+    #expect(tvmaze.fetchedIDs.isEmpty)
+    #expect(try context.fetch(FetchDescriptor<CatalogIssue>()).isEmpty)
+}
+
+@MainActor @Test func aLinkThatCannotBeSavedIsReported() async throws {
+    struct SaveFailed: Error {}
+    let container = try CatalogStore.makeContainer(inMemory: true)
+    let context = ModelContext(container)
+    let show = CatalogItem(section: .tvShows, title: "Sample Show")
+    context.insert(show)
+    try context.save()
+    let tvmaze = FakeEpisodeProvider([ShowDetails(
+        id: 100, name: "Sample Show", premiered: nil, status: "Running", runtime: nil, network: nil,
+        updated: 1, episodes: [remoteEp(1, 1, "2026-06-01")])])
+    tvmaze.setLookup(imdb: "tt0000002", to: 100)
+
+    await TVmazeResolver().link(show, ids: OnlineIDs(imdb: "tt0000002"), tmdb: nil, tvmaze: tvmaze,
+                                context: context, notifier: RecordingNotifier(), today: tvToday,
+                                syncSave: { _ in throw SaveFailed() })
+
+    #expect(show.tvmazeID == nil)
+    let issues = try context.fetch(FetchDescriptor<CatalogIssue>()).filter { $0.kind == "unmatched" }
+    #expect(issues.map(\.itemID) == [show.id])
+    #expect(issues.first?.detail
+        == "'Sample Show' isn't linked to TVmaze: couldn't save the link. Use Link to TVmaze… on its page.")
+}

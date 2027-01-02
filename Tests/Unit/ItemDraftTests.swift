@@ -436,6 +436,94 @@ struct ItemDraftTests {
         #expect(item.year == .year(2026))
     }
 
+    // MARK: Changes made while the editor is open
+
+    @Test func aStatusMovedWhileEditingIsNotUndone() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = ReleaseDay(year: 2026, month: 12, day: 18)
+        item.year = .year(2026)
+        _ = try inserted(item, in: container)
+
+        var draft = ItemDraft(item: item)
+        // The release check moves it while the editor is open.
+        item.status = .didntWatch
+        draft.notes = "Seen the trailer"
+        try await draft.apply(to: item, coverStore: store)
+
+        #expect(item.status == .didntWatch)
+        #expect(item.notes == "Seen the trailer")
+        #expect(item.releaseDay == ReleaseDay(year: 2026, month: 12, day: 18))
+    }
+
+    @Test func aReleaseDayRefreshedWhileEditingSurvives() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = ReleaseDay(year: 2027, month: 12, day: 18)
+        item.year = .year(2027)
+        _ = try inserted(item, in: container)
+
+        var draft = ItemDraft(item: item)
+        let refreshed = ReleaseDay(year: 2028, month: 3, day: 4)
+        item.releaseDay = refreshed
+        item.year = .year(2028)
+        draft.notes = "Delayed"
+        try await draft.apply(to: item, coverStore: store)
+
+        #expect(item.status == .upcoming)
+        #expect(item.releaseDay == refreshed)
+        #expect(item.year == .year(2028))
+    }
+
+    @Test func aShowMovedBySyncWhileEditingKeepsItsStatus() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let show = makeShow(container.mainContext, status: .upcoming, episodes: makeSeason(1, count: 3, aired: 1))
+        try container.mainContext.save()
+
+        var draft = ItemDraft(item: show)
+        show.status = .didntWatch
+        draft.notes = "Premiered"
+        let followUp = try await draft.apply(to: show, coverStore: store, today: tvToday)
+
+        #expect(followUp == .none)
+        #expect(show.status == .didntWatch)
+        #expect(show.notes == "Premiered")
+    }
+
+    @Test func whatTheUserChangesIsStillWritten() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = ReleaseDay(year: 2027, month: 12, day: 18)
+        item.year = .year(2027)
+        _ = try inserted(item, in: container)
+
+        // A day picked by the user, with its year.
+        var draft = ItemDraft(item: item)
+        let picked = ReleaseDay(year: 2028, month: 5, day: 6)!
+        draft.setReleaseDay(picked)
+        try await draft.apply(to: item, coverStore: store)
+        #expect(item.releaseDay == picked)
+        #expect(item.year == .year(2028))
+        #expect(item.status == .upcoming)
+
+        // A status picked by the user.
+        var other = ItemDraft(item: item)
+        other.status = .watched
+        try await other.apply(to: item, coverStore: store)
+        #expect(item.status == .watched)
+    }
+
     @Test func savingATVShowAsWatchedTicksTheAiredEpisodes() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
