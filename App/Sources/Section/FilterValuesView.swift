@@ -27,6 +27,9 @@ struct FilterValuesView: View {
     @State private var showsUnassignedSetting = false
     @State private var renamed: FilterValue?
     @State private var errorMessage: String?
+    /// A rename that could not be saved: told once its sheet is gone, as an alert asked for while
+    /// the sheet closes is never shown.
+    @State private var renameFailed = false
 
     init(section: CatalogSection, dimension: FilterDimension) {
         self.section = section
@@ -120,7 +123,11 @@ struct FilterValuesView: View {
         .navigationDestination(isPresented: $showsUnassignedSetting) {
             UnassignedSettingView(section: section, dimension: dimension)
         }
-        .sheet(item: $renamed) { value in
+        .sheet(item: $renamed, onDismiss: {
+            guard renameFailed else { return }
+            renameFailed = false
+            errorMessage = Self.saveFailed
+        }) { value in
             ValueRenameView(title: "Edit \(dimension.singularTitle)", name: value.display) { name in
                 rename(value, to: name)
             }
@@ -180,24 +187,29 @@ struct FilterValuesView: View {
         .accessibilityIdentifier("filtervalue.unassigned")
     }
 
+    private static let saveFailed = "Couldn't save changes."
+
     private func delete(_ values: [FilterValue]) {
         for value in values {
             _ = CatalogValueEditor.remove(key: value.key, dimension: dimension, in: items)
         }
-        save()
+        if !save() { errorMessage = Self.saveFailed }
     }
 
+    /// Runs from the sheet, which closes right after.
     private func rename(_ value: FilterValue, to name: String) {
         _ = CatalogValueEditor.rename(key: value.key, to: name, dimension: dimension, in: items)
-        save()
+        if !save() { renameFailed = true }
     }
 
-    private func save() {
+    /// False, with the changes undone, if they could not be saved.
+    private func save() -> Bool {
         do {
             try context.save()
+            return true
         } catch {
             context.rollback()
-            errorMessage = "Couldn't save changes."
+            return false
         }
     }
 
