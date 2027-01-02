@@ -303,6 +303,75 @@ final class DetailUITests: XCTestCase {
     }
 
     @MainActor
+    func testCoverTakesTapsOnlyWhereItShows() {
+        let app = openCoveredBook("Dune")
+        expectFittingCover(heightPerWidth: 2, in: app)
+        let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
+        let viewer = app.descendants(matching: .any)["cover.viewer"].firstMatch
+
+        // The very top of the cover opens it.
+        cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "the top of the cover did not open the viewer")
+        app.images["cover.viewer.image"].firstMatch.tap()
+        XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "the viewer did not close")
+        expectTitle("Dune", in: app)
+
+        // Scrolled under the navigation bar, the cover takes no taps there.
+        let bar = app.navigationBars.firstMatch.frame
+        let distance = cover.frame.minY - bar.minY
+        let start = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let under = cover.frame
+        XCTAssertLessThan(under.minY, bar.maxY - 20, "the cover is not under the bar: \(under) \(bar)")
+        XCTAssertGreaterThan(under.maxY, bar.maxY + 20, "the cover scrolled away: \(under) \(bar)")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: under.midX, dy: bar.maxY - 8)).tap()
+        XCTAssertFalse(viewer.waitForExistence(timeout: 3), "a tap on the bar opened the viewer")
+        let more = app.buttons["detail.more"].firstMatch.frame
+        origin.withOffset(CGVector(dx: more.minX - 6, dy: more.maxY + 2)).tap()
+        XCTAssertFalse(viewer.waitForExistence(timeout: 3), "a tap near the menu opened the viewer")
+    }
+
+    @MainActor
+    func testPanningWhileZoomedMovesTheImage() {
+        let app = openCoveredBook("Dune")
+        expectFittingCover(heightPerWidth: 2, in: app)
+        let viewer = app.descendants(matching: .any)["cover.viewer"].firstMatch
+        let image = app.images["cover.viewer.image"]
+        app.descendants(matching: .any)["detail.cover"].firstMatch.tap()
+        XCTAssertTrue(image.waitForExistence(timeout: 15), "no viewer")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let fitted = image.frame
+
+        image.doubleTap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let zoomed = image.frame
+        XCTAssertGreaterThan(zoomed.width, fitted.width * 2, "double tap did not zoom: \(zoomed)")
+
+        // While zoomed in, a swipe down moves the image and does not close.
+        app.swipeDown()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
+        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(viewer.exists, "a pan while zoomed closed the viewer")
+        XCTAssertGreaterThan(image.frame.minY, zoomed.minY + 20, "the image did not move: \(image.frame)")
+        // Nor does pinching in, while still zoomed.
+        image.pinch(withScale: 0.7, velocity: -1)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(viewer.exists, "pinching in while zoomed closed the viewer")
+
+        // Back to the fitted size, a swipe down closes it.
+        if image.frame.width > fitted.width + 2 { image.doubleTap() }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(image.frame.width, fitted.width, accuracy: 2, "not fitted again")
+        app.swipeDown()
+        XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "swipe down did not dismiss")
+        expectTitle("Dune", in: app)
+    }
+
+    @MainActor
     func testMenuOpensTheMenuAndNotTheViewer() {
         let app = openCoveredBook("Dune")
         expectFittingCover(heightPerWidth: 2, in: app)
