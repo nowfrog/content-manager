@@ -139,24 +139,79 @@ struct ItemDraftTests {
         #expect(ItemDraft(section: .videogames, status: nil).status == .backlog)
     }
 
-    @Test func aSearchResultFillsOnlyTheTitleAndYear() {
+    @Test func prefillFillsOnlyTitleYearAndIDs() async throws {
+        let ids = OnlineIDs(tmdb: 9, imdb: "tt0000009", tvmaze: 19, igdb: 29, isbn: "9780000000009")
         let result = SearchResult(
-            id: "tmdb:9", title: "Sample Movie", year: .year(2011), releaseDay: nil,
-            coverURL: URL(string: "https://example.com/cover.jpg"), platforms: ["PS5"],
-            ids: OnlineIDs(tmdb: 9), regionalTitles: [:])
-        let today = ReleaseDay(year: 2027, month: 1, day: 2)!
+            id: "igdb:29", title: "  Example   Game ", year: .year(2011), releaseDay: ReleaseDay(iso: "2011-05-06"),
+            coverURL: URL(string: "https://example.com/cover.jpg"), platforms: ["PlayStation 5", "Nintendo 3DS"],
+            ids: ids, regionalTitles: [.ntsc: "Example Game: Americas"])
+        let today = try #require(ReleaseDay(iso: "2027-01-02"))
 
+        let draft = ItemDraft(section: .videogames, status: .playing, prefill: result, today: today)
+        #expect(draft.title == "Example Game")
+        #expect(draft.yearText == "2011")
+        #expect(draft.status == .playing)
+        #expect(draft.onlineIDs == ids)
+        #expect(draft.releaseDay == nil)
+        #expect(draft.authors.isEmpty && draft.directors.isEmpty && draft.actors.isEmpty)
+        #expect(draft.series.isEmpty && draft.volume.isEmpty && draft.language.isEmpty && draft.notes.isEmpty)
+        #expect(draft.platform.isEmpty)
+        #expect(draft.region == nil)
+        #expect(draft.pendingCoverData == nil)
+
+        // Without a status, a released entry gets the section's released one.
+        #expect(ItemDraft(section: .videogames, prefill: result, today: today).status == .backlog)
+        #expect(ItemDraft(section: .movies, prefill: result, today: today).status == .didntWatch)
+
+        // The ids are stored with the new item.
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let item = try await draft.makeItem(section: .videogames, coverStore: store)
+        #expect(item.tmdbID == 9)
+        #expect(item.imdbID == "tt0000009")
+        #expect(item.tvmazeID == 19)
+        #expect(item.igdbID == 29)
+        #expect(item.isbn == "9780000000009")
+        #expect(ItemDraft(item: item).onlineIDs == ids)
+    }
+
+    @Test func futureReleaseDayMakesItUpcomingWithTheDate() throws {
+        let day = try #require(ReleaseDay(iso: "2027-03-04"))
+        let today = try #require(ReleaseDay(iso: "2027-01-02"))
+        let result = SearchResult(
+            id: "tmdb:9", title: "Sample Movie", year: .year(2027), releaseDay: day, coverURL: nil,
+            platforms: [], ids: OnlineIDs(tmdb: 9), regionalTitles: [:])
+
+        // Even a status passed by the list gives way to Upcoming.
         let draft = ItemDraft(section: .movies, status: .watched, prefill: result, today: today)
-        var expected = ItemDraft(section: .movies, status: .watched)
-        expected.title = "Sample Movie"
-        expected.yearText = "2011"
-        #expect(draft == expected)
+        #expect(draft.status == .upcoming)
+        #expect(draft.releaseDay == day)
+        #expect(draft.yearText == "2027")
 
-        // Without a status the year decides, as when typed.
-        var typed = ItemDraft(section: .videogames)
-        typed.title = "Sample Movie"
-        typed.yearText = "2011"
-        #expect(ItemDraft(section: .videogames, prefill: result, today: today) == typed)
+        // A TBA year, or a year after this one, is Upcoming too, without a day.
+        for year in [ItemYear.tba, .year(2028)] {
+            let later = SearchResult(
+                id: "tmdb:10", title: "Sample Movie", year: year, releaseDay: nil, coverURL: nil,
+                platforms: [], ids: OnlineIDs(tmdb: 10), regionalTitles: [:])
+            let upcoming = ItemDraft(section: .movies, status: .watched, prefill: later, today: today)
+            #expect(upcoming.status == .upcoming, "\(year)")
+            #expect(upcoming.releaseDay == nil)
+        }
+    }
+
+    @Test func pastReleaseDayKeepsOnlyTheYear() throws {
+        let today = try #require(ReleaseDay(iso: "2027-01-02"))
+        for iso in ["2027-01-02", "2026-12-31"] {
+            let day = try #require(ReleaseDay(iso: iso))
+            let result = SearchResult(
+                id: "tmdb:9", title: "Sample Movie", year: .year(day.year), releaseDay: day, coverURL: nil,
+                platforms: [], ids: OnlineIDs(tmdb: 9), regionalTitles: [:])
+            let draft = ItemDraft(section: .movies, prefill: result, today: today)
+            #expect(draft.releaseDay == nil, "\(iso)")
+            #expect(draft.yearText == String(day.year))
+            #expect(draft.status == .didntWatch)
+            #expect(ItemDraft(section: .movies, status: .watching, prefill: result, today: today).status == .watching)
+        }
     }
 
     @Test func applyReplacingCoverDeletesOldFile() async throws {
@@ -379,6 +434,94 @@ struct ItemDraftTests {
 
         #expect(item.releaseDay == day)
         #expect(item.year == .year(2026))
+    }
+
+    // MARK: Changes made while the editor is open
+
+    @Test func aStatusMovedWhileEditingIsNotUndone() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = ReleaseDay(year: 2026, month: 12, day: 18)
+        item.year = .year(2026)
+        _ = try inserted(item, in: container)
+
+        var draft = ItemDraft(item: item)
+        // The release check moves it while the editor is open.
+        item.status = .didntWatch
+        draft.notes = "Seen the trailer"
+        try await draft.apply(to: item, coverStore: store)
+
+        #expect(item.status == .didntWatch)
+        #expect(item.notes == "Seen the trailer")
+        #expect(item.releaseDay == ReleaseDay(year: 2026, month: 12, day: 18))
+    }
+
+    @Test func aReleaseDayRefreshedWhileEditingSurvives() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = ReleaseDay(year: 2027, month: 12, day: 18)
+        item.year = .year(2027)
+        _ = try inserted(item, in: container)
+
+        var draft = ItemDraft(item: item)
+        let refreshed = ReleaseDay(year: 2028, month: 3, day: 4)
+        item.releaseDay = refreshed
+        item.year = .year(2028)
+        draft.notes = "Delayed"
+        try await draft.apply(to: item, coverStore: store)
+
+        #expect(item.status == .upcoming)
+        #expect(item.releaseDay == refreshed)
+        #expect(item.year == .year(2028))
+    }
+
+    @Test func aShowMovedBySyncWhileEditingKeepsItsStatus() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let show = makeShow(container.mainContext, status: .upcoming, episodes: makeSeason(1, count: 3, aired: 1))
+        try container.mainContext.save()
+
+        var draft = ItemDraft(item: show)
+        show.status = .didntWatch
+        draft.notes = "Premiered"
+        let followUp = try await draft.apply(to: show, coverStore: store, today: tvToday)
+
+        #expect(followUp == .none)
+        #expect(show.status == .didntWatch)
+        #expect(show.notes == "Premiered")
+    }
+
+    @Test func whatTheUserChangesIsStillWritten() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let item = CatalogItem(section: .movies, title: "Example Movie")
+        item.status = .upcoming
+        item.releaseDay = ReleaseDay(year: 2027, month: 12, day: 18)
+        item.year = .year(2027)
+        _ = try inserted(item, in: container)
+
+        // A day picked by the user, with its year.
+        var draft = ItemDraft(item: item)
+        let picked = ReleaseDay(year: 2028, month: 5, day: 6)!
+        draft.setReleaseDay(picked)
+        try await draft.apply(to: item, coverStore: store)
+        #expect(item.releaseDay == picked)
+        #expect(item.year == .year(2028))
+        #expect(item.status == .upcoming)
+
+        // A status picked by the user.
+        var other = ItemDraft(item: item)
+        other.status = .watched
+        try await other.apply(to: item, coverStore: store)
+        #expect(item.status == .watched)
     }
 
     @Test func savingATVShowAsWatchedTicksTheAiredEpisodes() async throws {
