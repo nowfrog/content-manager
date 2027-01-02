@@ -58,7 +58,7 @@ final class SettingsUITests: XCTestCase {
         // The version is the last row and can start below the screen.
         let version = app.staticTexts["settings.version"]
         if !version.exists { app.swipeUp() }
-        XCTAssertTrue(version.label.hasPrefix("0.3.1"))
+        XCTAssertTrue(version.label.hasPrefix("0.4.0"))
     }
 
     @MainActor

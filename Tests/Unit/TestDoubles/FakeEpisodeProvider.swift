@@ -10,6 +10,7 @@ final class FakeEpisodeProvider: EpisodeProvider {
         var error: ProviderError?
         var fetchedIDs: [Int] = []
         var requestedWindows: [UpdatesWindow] = []
+        var lookupCalls: [String] = []
     }
 
     private let state: Mutex<State>
@@ -32,6 +33,16 @@ final class FakeEpisodeProvider: EpisodeProvider {
     /// Maps an IMDb id to a show id for `lookup`.
     func setLookup(imdb: String, to id: Int) {
         state.withLock { $0.lookups["imdb:\(imdb)"] = id }
+    }
+
+    /// Maps a TheTVDB id to a show id for `lookup`.
+    func setLookup(thetvdb: Int, to id: Int) {
+        state.withLock { $0.lookups["tvdb:\(thetvdb)"] = id }
+    }
+
+    /// What `lookup` was asked, in order: "imdb:<id>" and "tvdb:<id>", both in one call.
+    var lookupCalls: [String] {
+        state.withLock { $0.lookupCalls }
     }
 
     /// Every later request fails with `error`, or none does when it is nil.
@@ -88,8 +99,10 @@ final class FakeEpisodeProvider: EpisodeProvider {
 
     func lookup(imdb: String?, thetvdb: Int?) async throws(ProviderError) -> Int? {
         let result: Result<Int?, ProviderError> = state.withLock { state in
+            let keys = [imdb.map { "imdb:\($0)" }, thetvdb.map { "tvdb:\($0)" }].compactMap { $0 }
+            state.lookupCalls.append(keys.joined(separator: " "))
             if let error = state.error { return .failure(error) }
-            return .success(imdb.flatMap { state.lookups["imdb:\($0)"] })
+            return .success(keys.lazy.compactMap { state.lookups[$0] }.first)
         }
         return try result.get()
     }
