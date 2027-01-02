@@ -379,6 +379,12 @@ final class DetailUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Change Cover"].waitForExistence(timeout: 15), "no menu")
         XCTAssertFalse(app.descendants(matching: .any)["cover.viewer"].waitForExistence(timeout: 3),
                        "the menu button opened the viewer")
+        // The tap that closes the menu is not also a tap on the cover under it.
+        let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
+        cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Change Cover"].waitForNonExistence(timeout: 15), "the menu stayed open")
+        XCTAssertFalse(app.descendants(matching: .any)["cover.viewer"].waitForExistence(timeout: 3),
+                       "the tap that closed the menu opened the viewer")
     }
 
     @MainActor
