@@ -311,7 +311,8 @@ final class DetailUITests: XCTestCase {
 
         // The very top of the cover opens it.
         cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
-        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "the top of the cover did not open the viewer")
+        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "the top of the cover did not open the viewer: "
+                      + "cover \(cover.frame), bar \(app.navigationBars.firstMatch.frame)")
         app.images["cover.viewer.image"].firstMatch.tap()
         XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "the viewer did not close")
         expectTitle("Dune", in: app)
