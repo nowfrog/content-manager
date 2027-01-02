@@ -145,4 +145,55 @@ struct CatalogWiperTests {
         #expect(try fixture.titles() == ["Sample Book"])
         #expect(try fixture.issueTitles() == ["Linked book issue"])
     }
+
+    @Test func aTitleSharedWithASurvivingItemKeepsItsLegacyIssue() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let comic = try fixture.item(.comics, "Sample Twin")
+        _ = try fixture.item(.books, "Sample Twin")
+        fixture.issue("sample twin")
+        fixture.issue("Linked comic issue", itemID: comic.id)
+        try fixture.context.save()
+
+        _ = try CatalogWiper.delete(sections: [.comics], context: fixture.context, coverStore: fixture.store)
+
+        #expect(try fixture.issueTitles() == ["sample twin"])
+    }
+
+    @Test func aLegacyIssueGoesWhenEveryItemWithItsTitleGoes() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = try fixture.item(.comics, "Sample Twin")
+        _ = try fixture.item(.books, "Sample Twin")
+        fixture.issue("sample twin")
+        try fixture.context.save()
+
+        _ = try CatalogWiper.delete(sections: [.comics, .books], context: fixture.context,
+                                    coverStore: fixture.store)
+
+        #expect(try fixture.issueTitles() == [])
+    }
+
+    @Test func deletingOneOfTwoItemsWithATitleKeepsItsLegacyIssue() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let comic = try fixture.item(.comics, "Sample Twin")
+        let book = try fixture.item(.books, "Sample Twin")
+        fixture.issue("sample twin")
+        try fixture.context.save()
+
+        try comic.removeFromCatalog(coverStore: fixture.store)
+        #expect(try fixture.issueTitles() == ["sample twin"])
+
+        try book.removeFromCatalog(coverStore: fixture.store)
+        #expect(try fixture.issueTitles() == [])
+    }
+
+    @Test(arguments: [(0, "Delete 0 items?", "Delete 0 Items"),
+                      (1, "Delete 1 item?", "Delete 1 Item"),
+                      (2, "Delete 2 items?", "Delete 2 Items")])
+    func theConfirmationCountsItems(count: Int, title: String, button: String) {
+        #expect(DeleteContentText.title(count) == title)
+        #expect(DeleteContentText.button(count) == button)
+    }
 }
