@@ -1,7 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// A cover full screen on black: the whole image, pinch to zoom, closed by the button or a swipe down.
+/// A cover full screen on black, as in Photos: it zooms out of the cover in the detail (the
+/// presenter's zoom transition) and back into it. No buttons and no status bar: a single tap
+/// closes it, as does a swipe down, which the cover follows while shrinking. Pinch or double tap
+/// to zoom; while zoomed in, a pan moves around the image instead of closing.
 struct CoverViewer: View {
     let fileName: String
     let title: String
@@ -12,31 +15,33 @@ struct CoverViewer: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            Group {
-                if let image {
-                    ZoomableImage(image: image, label: title) { dismiss() }
-                } else if failed {
-                    ContentUnavailableView("Cover Unavailable", systemImage: "photo")
-                } else {
-                    ProgressView()
+        Group {
+            if let image {
+                ZoomableImage(image: image, label: title) { dismiss() }
+            } else {
+                // Also closed by a tap while there is no image to show.
+                ZStack {
+                    Color.black
+                    if failed {
+                        ContentUnavailableView("Cover Unavailable", systemImage: "photo")
+                    } else {
+                        ProgressView()
+                    }
                 }
+                .contentShape(.rect)
+                .onTapGesture { dismiss() }
+                .accessibilityAction(named: "Close") { dismiss() }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
-
-            Button("Close", systemImage: "xmark") { dismiss() }
-                .labelStyle(.iconOnly)
-                .font(.title3)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .padding()
-                .accessibilityIdentifier("cover.viewer.close")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
         // A container, so that its identifier does not replace those inside it.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cover.viewer")
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        // The zoom transition's own swipe would fight the zooming; the viewer has its own.
+        .interactiveDismissDisabled()
         .preferredColorScheme(.dark)
         .task { await load() }
     }
@@ -53,53 +58,163 @@ struct CoverViewer: View {
     }
 }
 
-/// SwiftUI has no zooming scroll view, so this one is UIKit's.
+/// SwiftUI has no zooming scroll view, so this one is UIKit's, with the gestures of Photos.
 private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     let label: String
-    let onSwipeDown: () -> Void
+    let onClose: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> ZoomingScrollView {
-        let scrollView = ZoomingScrollView(image: image)
-        context.coordinator.scrollView = scrollView
-        scrollView.delegate = context.coordinator
-        scrollView.imageView.accessibilityLabel = label
-        let swipe = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipedDown))
-        swipe.direction = .down
-        swipe.delegate = context.coordinator
-        scrollView.addGestureRecognizer(swipe)
-        return scrollView
+    func makeUIView(context: Context) -> CoverCanvas {
+        let canvas = CoverCanvas(image: image)
+        let coordinator = context.coordinator
+        coordinator.canvas = canvas
+        canvas.scrollView.delegate = coordinator
+        canvas.imageView.accessibilityLabel = label
+
+        let doubleTap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        let singleTap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped))
+        // A single tap waits to be sure it is not the first of two.
+        singleTap.require(toFail: doubleTap)
+        let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.panned(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = coordinator
+        // While zoomed in the pan fails at once, and the scroll view moves the image.
+        canvas.scrollView.panGestureRecognizer.require(toFail: pan)
+        for recognizer in [doubleTap, singleTap, pan] { canvas.addGestureRecognizer(recognizer) }
+
+        canvas.imageView.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Close") { [weak coordinator] _ in
+                coordinator?.onClose()
+                return true
+            },
+        ]
+        canvas.onEscape = { [weak coordinator] in coordinator?.onClose() }
+        return canvas
     }
 
-    func updateUIView(_ scrollView: ZoomingScrollView, context: Context) {
-        context.coordinator.onSwipeDown = onSwipeDown
+    func updateUIView(_ canvas: CoverCanvas, context: Context) {
+        context.coordinator.onClose = onClose
     }
 
     @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-        weak var scrollView: ZoomingScrollView?
-        var onSwipeDown: () -> Void = {}
+        weak var canvas: CoverCanvas?
+        var onClose: () -> Void = {}
+        private var isClosing = false
+
+        static let doubleTapScale: CGFloat = 2.5
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? {
-            (scrollView as? ZoomingScrollView)?.imageView
+            canvas?.imageView
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
-            (scrollView as? ZoomingScrollView)?.centerImage()
+            canvas?.centerImage()
         }
 
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            true
+        /// Only the pan has this delegate: it closes the viewer only at the fitted size, and only downwards.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let canvas else { return false }
+            guard canvas.isFitted else { return false }
+            let velocity = pan.velocity(in: canvas)
+            return velocity.y > 0 && abs(velocity.y) > abs(velocity.x)
         }
 
-        /// While zoomed in, a swipe moves around the image instead.
-        @objc func swipedDown() {
-            guard let scrollView, scrollView.zoomScale <= scrollView.minimumZoomScale + 0.01 else { return }
-            onSwipeDown()
+        @objc func tapped() {
+            close()
         }
+
+        /// Toggles the fitted size and 2.5× around the tapped point.
+        @objc func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+            guard let canvas else { return }
+            let scrollView = canvas.scrollView
+            if !canvas.isFitted {
+                scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
+                return
+            }
+            let point = recognizer.location(in: canvas.imageView)
+            let size = CGSize(width: scrollView.bounds.width / Self.doubleTapScale,
+                              height: scrollView.bounds.height / Self.doubleTapScale)
+            let rect = CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                              width: size.width, height: size.height)
+            scrollView.zoom(to: rect, animated: true)
+        }
+
+        /// The cover follows the finger and shrinks; far or fast enough, it closes.
+        @objc func panned(_ recognizer: UIPanGestureRecognizer) {
+            guard let canvas else { return }
+            let translation = recognizer.translation(in: canvas)
+            switch recognizer.state {
+            case .began, .changed:
+                canvas.follow(translation)
+            case .ended:
+                let velocity = recognizer.velocity(in: canvas)
+                if translation.y > 100 || velocity.y > 700 {
+                    close()
+                } else {
+                    canvas.settle()
+                }
+            case .cancelled, .failed:
+                canvas.settle()
+            default:
+                break
+            }
+        }
+
+        private func close() {
+            guard !isClosing else { return }
+            isClosing = true
+            onClose()
+        }
+    }
+}
+
+/// Black, with the zooming scroll view on it; the swipe down moves the scroll view as a whole.
+private final class CoverCanvas: UIView {
+    let scrollView: ZoomingScrollView
+    var imageView: UIImageView { scrollView.imageView }
+    var onEscape: () -> Void = {}
+
+    init(image: UIImage) {
+        scrollView = ZoomingScrollView(image: image)
+        super.init(frame: .zero)
+        backgroundColor = .black
+        scrollView.frame = bounds
+        scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(scrollView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    var isFitted: Bool {
+        scrollView.zoomScale <= scrollView.minimumZoomScale + 0.01
+    }
+
+    func centerImage() {
+        scrollView.centerImage()
+    }
+
+    func follow(_ translation: CGPoint) {
+        let progress = min(max(translation.y, 0) / max(bounds.height, 1), 1)
+        let scale = 1 - 0.45 * progress
+        scrollView.transform = CGAffineTransform(translationX: translation.x, y: translation.y)
+            .scaledBy(x: scale, y: scale)
+    }
+
+    func settle() {
+        UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
+            self.scrollView.transform = .identity
+        }
+    }
+
+    /// VoiceOver's two-finger scrub closes it.
+    override func accessibilityPerformEscape() -> Bool {
+        onEscape()
+        return true
     }
 }
 
@@ -113,7 +228,8 @@ private final class ZoomingScrollView: UIScrollView {
         super.init(frame: .zero)
         maximumZoomScale = 4
         contentInsetAdjustmentBehavior = .never
-        // The cover is not to be blurred or dimmed under the status bar.
+        backgroundColor = .clear
+        // The cover is not to be blurred or dimmed at the screen's edges.
         topEdgeEffect.isHidden = true
         bottomEdgeEffect.isHidden = true
         showsVerticalScrollIndicator = false
