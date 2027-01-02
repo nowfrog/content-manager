@@ -221,8 +221,9 @@ final class DetailUITests: XCTestCase {
         openItem("Persona 5 Royal", in: app)
         XCTAssertEqual(app.staticTexts["detail.year"].label, "(2019)")
         XCTAssertFalse(app.staticTexts["detail.added"].exists, "the date added is shown")
-        XCTAssertTrue(app.staticTexts["PlayStation 4"].exists || app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "PlayStation 4")).firstMatch.exists)
+        // The platform is shown by its short code.
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "detail.field.platform")
+            .matching(NSPredicate(format: "label CONTAINS %@", "PS4")).firstMatch.exists, "no PS4")
 
         let month = "January|February|March|April|May|June|July|August|September|October|November|December"
             + "|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
@@ -255,11 +256,13 @@ final class DetailUITests: XCTestCase {
 
         let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
         let viewer = app.descendants(matching: .any)["cover.viewer"].firstMatch
-        let close = app.buttons["cover.viewer.close"]
+        let image = app.images["cover.viewer.image"]
         cover.tap()
         XCTAssertTrue(viewer.waitForExistence(timeout: 15), "no viewer")
-        let image = app.images["cover.viewer.image"]
         XCTAssertTrue(image.waitForExistence(timeout: 15), "no image in the viewer")
+        // Nothing to close it with but the image itself.
+        XCTAssertEqual(viewer.descendants(matching: .button).count, 0, "a button in the viewer")
+        XCTAssertFalse(app.buttons["cover.viewer.close"].exists, "a close button")
         let fitted = image.frame
         // The whole image, in its own shape.
         XCTAssertEqual(fitted.height / fitted.width, 2, accuracy: 0.02, "not fitted: \(fitted)")
@@ -274,17 +277,71 @@ final class DetailUITests: XCTestCase {
         XCTAssertGreaterThan(zoomed.width, fitted.width * 1.5, "no zoom: \(zoomed)")
         XCTAssertLessThanOrEqual(zoomed.width, fitted.width * 4 + 2, "zoomed past 4x: \(zoomed)")
 
-        XCTAssertTrue(close.exists)
-        close.tap()
-        XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "close did not dismiss")
+        // A single tap closes it, zoomed in or not.
+        image.tap()
+        XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "a tap did not dismiss")
+        expectTitle("Dune", in: app)
 
-        // It opens fitted again, and a swipe down closes it.
+        // It opens fitted again; a double tap zooms in and back out.
         cover.tap()
         XCTAssertTrue(viewer.waitForExistence(timeout: 15), "no viewer the second time")
         XCTAssertTrue(image.waitForExistence(timeout: 15))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(image.frame.width, fitted.width, accuracy: 2, "not fitted again")
+        image.doubleTap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(image.frame.width, fitted.width * 2.5, accuracy: 4, "double tap did not zoom")
+        XCTAssertTrue(viewer.exists, "the double tap closed the viewer")
+        image.doubleTap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(image.frame.width, fitted.width, accuracy: 2, "double tap did not zoom out")
+
+        // A swipe down closes it.
         app.swipeDown()
         XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "swipe down did not dismiss")
         expectTitle("Dune", in: app)
+    }
+
+    @MainActor
+    func testMenuOpensTheMenuAndNotTheViewer() {
+        let app = openCoveredBook("Dune")
+        expectFittingCover(heightPerWidth: 2, in: app)
+        tap("detail.more", in: app)
+        XCTAssertTrue(app.buttons["Change Cover"].waitForExistence(timeout: 15), "no menu")
+        XCTAssertFalse(app.descendants(matching: .any)["cover.viewer"].waitForExistence(timeout: 3),
+                       "the menu button opened the viewer")
+    }
+
+    @MainActor
+    func testGameDetailShowsPlatformThenRegion() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestingInMemoryStore", "-seedShowcase"]
+        app.launch()
+        let tab = app.tabBars.buttons["Search"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
+        tab.tap()
+        let field = app.searchFields["Search All Items"]
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("Example Racer\n")
+        let result = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", "Example Racer")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 15))
+        result.tap()
+        expectTitle("Example Racer", in: app)
+
+        let fields = app.descendants(matching: .any)
+        let platform = fields.matching(identifier: "detail.field.platform")
+            .matching(NSPredicate(format: "label CONTAINS %@", "3DS")).firstMatch
+        let region = fields.matching(identifier: "detail.field.region")
+            .matching(NSPredicate(format: "label CONTAINS %@", "NTSC-U")).firstMatch
+        XCTAssertTrue(platform.waitForExistence(timeout: 15),
+                      "no 3DS: \(fields.matching(identifier: "detail.field.platform").allElementsBoundByIndex.map(\.label))")
+        XCTAssertTrue(region.waitForExistence(timeout: 15),
+                      "no NTSC-U: \(fields.matching(identifier: "detail.field.region").allElementsBoundByIndex.map(\.label))")
+        XCTAssertGreaterThan(region.frame.minY, platform.frame.minY, "region is not below platform")
+        for _ in 0..<3 where !region.isHittable { app.swipeUp() }
+        snapshot(app, named: "18-Game-Detail")
     }
 
     @MainActor
