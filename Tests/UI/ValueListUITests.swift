@@ -20,11 +20,12 @@ final class ValueListUITests: XCTestCase {
         button.tap()
     }
 
-    /// The rows of the list with this value.
+    /// The rows of the list with this value. In Edit mode the system puts "Remove" before the
+    /// label of a row that can be deleted.
     @MainActor
     private func rows(_ value: String, in app: XCUIApplication) -> XCUIElementQuery {
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
-                                         "filtervalue.", value))
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label IN %@",
+                                         "filtervalue.", [value, "Remove, \(value)"]))
     }
 
     @MainActor
