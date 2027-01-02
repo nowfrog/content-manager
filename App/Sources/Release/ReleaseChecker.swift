@@ -89,7 +89,7 @@ struct ReleaseChecker {
                 return nil
             }
             let new = show.episodes.filter { episode in
-                guard let day = episode.airDay else { return false }
+                guard !episode.watched, let day = episode.airDay else { return false }
                 return day > lastCheck && day <= today
             }
             guard let newest = new.map(\.code).max() else { return nil }
