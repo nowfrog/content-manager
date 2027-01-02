@@ -9,6 +9,7 @@ struct ItemDetailView: View {
     @State private var showsCoverPicker = false
     @State private var showsCoverViewer = false
     @State private var confirmsDelete = false
+    @State private var asksToClearTicks = false
     /// True while a picked image is being read.
     @State private var isLoadingCover = false
     @State private var isSavingCover = false
@@ -37,8 +38,16 @@ struct ItemDetailView: View {
         ScrollView {
             VStack(spacing: 24) {
                 cover
-                heading
+                VStack(spacing: 8) {
+                    heading
+                    if item.section == .tvShows { TVShowHeader(show: item) }
+                }
                 statusButtons
+                    .clearTicksQuestion(isPresented: $asksToClearTicks, of: item) { reportSaveFailure() }
+                if item.section == .tvShows {
+                    TVShowSeasons(show: item) { reportSaveFailure() }
+                        .disabled(isChangingCover)
+                }
                 fields
             }
             .padding()
@@ -251,13 +260,23 @@ struct ItemDetailView: View {
 
     private func setStatus(_ status: ItemStatus) {
         guard item.status != status, let context = item.modelContext else { return }
-        item.status = status
+        var followUp = StatusFollowUp.none
+        if item.section == .tvShows {
+            followUp = ShowTicks.setStatus(status, of: item, today: AppDay.today())
+        } else {
+            item.status = status
+        }
         do {
             try context.save()
+            asksToClearTicks = followUp == .askToClearTicks
         } catch {
             context.rollback()
-            errorMessage = "Couldn't save changes."
+            reportSaveFailure()
         }
+    }
+
+    private func reportSaveFailure() {
+        errorMessage = "Couldn't save changes."
     }
 
     /// Changes only the cover, or removes it when `data` is nil.
