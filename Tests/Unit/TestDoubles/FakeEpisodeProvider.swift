@@ -8,6 +8,7 @@ final class FakeEpisodeProvider: EpisodeProvider {
         var updates: [Int: Int] = [:]
         var lookups: [String: Int] = [:]
         var error: ProviderError?
+        var showErrors: [Int: [ProviderError]] = [:]
         var fetchedIDs: [Int] = []
         var requestedWindows: [UpdatesWindow] = []
     }
@@ -39,6 +40,11 @@ final class FakeEpisodeProvider: EpisodeProvider {
         state.withLock { $0.error = error }
     }
 
+    /// The next requests for the show `id` fail with `errors`, one each, before it answers again.
+    func fail(id: Int, with errors: ProviderError...) {
+        state.withLock { $0.showErrors[id, default: []] += errors }
+    }
+
     /// The ids `show(id:)` was asked for, in order.
     var fetchedIDs: [Int] {
         state.withLock { $0.fetchedIDs }
@@ -53,6 +59,10 @@ final class FakeEpisodeProvider: EpisodeProvider {
         let result: Result<ShowDetails, ProviderError> = state.withLock { state in
             state.fetchedIDs.append(id)
             if let error = state.error { return .failure(error) }
+            if let error = state.showErrors[id]?.first {
+                state.showErrors[id]?.removeFirst()
+                return .failure(error)
+            }
             guard let show = state.shows[id] else { return .failure(.server(404)) }
             return .success(show)
         }

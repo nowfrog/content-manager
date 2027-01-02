@@ -106,6 +106,17 @@ private func day(_ iso: String) throws -> ReleaseDay {
     #expect(await http.urls == [searchURL, searchURL])
 }
 
+@Test func retryAfterWaitsAtMostTenSeconds() async throws {
+    let http = StubHTTPClient([searchURL: [
+        .init(status: 429, headers: ["Retry-After": "120"]),
+        .init(fixture: "tvmaze/search-shows.json"),
+    ]])
+    let log = SleepLog()
+    _ = try await provider(http, log: log).searchShows("Sample Show")
+
+    #expect(await log.durations == [.seconds(10)])
+}
+
 @Test func offlineIsReported() async {
     let http = StubHTTPClient(failure: URLError(.notConnectedToInternet))
 

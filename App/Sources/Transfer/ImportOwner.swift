@@ -46,6 +46,10 @@ final class ImportOwner {
         }
     }
     @ObservationIgnored private var catalogReplaced = false
+    // RED stubs.
+    @ObservationIgnored var willImport: @MainActor @Sendable () async -> Void = {}
+    @ObservationIgnored var didImport: @MainActor @Sendable () -> Void = {}
+    var isImporting: Bool { job != nil }
     #if DEBUG
     /// How many imports have really run, for tests to tell a second run.
     private(set) var runsStarted = 0

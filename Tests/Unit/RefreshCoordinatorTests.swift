@@ -44,6 +44,32 @@ private final class Clock {
     func advance(hours: Double) { now += hours * 3600 }
 }
 
+/// The pauses the coordinator asks for. They end at once, unless `hang` holds them until cancelled.
+private final class Pauses: Sendable {
+    private struct State {
+        var taken: [Duration] = []
+        var hangs = false
+    }
+
+    private let state = Mutex(State())
+
+    var taken: [Duration] {
+        state.withLock { $0.taken }
+    }
+
+    func hang(_ hangs: Bool) {
+        state.withLock { $0.hangs = hangs }
+    }
+
+    func take(_ duration: Duration) async throws {
+        let hangs = state.withLock { state in
+            state.taken.append(duration)
+            return state.hangs
+        }
+        if hangs { try await Task.sleep(for: .seconds(60)) }
+    }
+}
+
 @MainActor
 struct RefreshCoordinatorTests {
     private let container: ModelContainer
@@ -52,6 +78,7 @@ struct RefreshCoordinatorTests {
     private let episodes = FakeEpisodeProvider()
     private let releases = FakeReleaseProvider()
     private let clock = Clock()
+    private let pauses = Pauses()
 
     private var context: ModelContext { container.mainContext }
 
@@ -62,7 +89,17 @@ struct RefreshCoordinatorTests {
 
     private func coordinator() -> RefreshCoordinator {
         RefreshCoordinator(container: container, episodes: episodes, releases: releases, notifier: notifier,
-                           defaults: defaults, now: { [clock] in clock.now }, today: { tvToday })
+                           defaults: defaults, now: { [clock] in clock.now }, today: { tvToday },
+                           pause: { [pauses] in try await pauses.take($0) })
+    }
+
+    /// A linked show that was never downloaded; TVmaze has one episode for it.
+    @discardableResult
+    private func newShow(_ id: Int) -> CatalogItem {
+        let show = makeShow(context, title: "Sample Show \(id)")
+        show.tvmazeID = id
+        episodes.set(showDetails(id: id, episodes: [remoteEp(1, 1, "2026-06-01")]))
+        return show
     }
 
     private var lastNetwork: Date? {
@@ -294,6 +331,115 @@ struct RefreshCoordinatorTests {
         let found = try issues()
         #expect(found.map(\.title).sorted() == ["IGDB key refused", "TMDB key refused"])
         #expect(found.allSatisfy { $0.kind == "online" })
+    }
+
+    @Test func aSecondRunTheSameDayPostsNothingAgain() async throws {
+        let movie = upcoming(.movies, "Example Movie", day: "2026-12-31")
+        let coordinator = coordinator()
+
+        await coordinator.run()
+        await coordinator.run()
+
+        #expect(movie.status == .didntWatch)
+        #expect(await notifier.posted.map(\.id) == ["release.\(movie.id.uuidString)"])
+    }
+
+    @Test func comingBackToTheForegroundRunsAgainOnceLaunched() async throws {
+        let first = upcoming(.movies, "Example Movie", day: "2026-12-31")
+        let coordinator = coordinator()
+
+        // Before the launch run, which waits for the notification permission.
+        await coordinator.becameActive()
+        #expect(first.status == .upcoming)
+        await coordinator.launch()
+        #expect(first.status == .didntWatch)
+
+        let second = upcoming(.movies, "Second Movie", day: "2026-12-31")
+        await coordinator.launch()
+        #expect(second.status == .upcoming)
+        await coordinator.becameActive()
+        #expect(second.status == .didntWatch)
+    }
+
+    @Test func aClockSetBackwardsDoesNotHoldTheUpdateBack() async throws {
+        ranBefore(hours: -48)
+        _ = upcoming(.movies, "Later Movie", tmdb: 7)
+
+        await coordinator().run()
+
+        #expect(releases.asked == [7])
+        #expect(lastNetwork == clock.now)
+    }
+
+    @Test func requestsToTVmazeArePaced() async throws {
+        for id in 100...102 { newShow(id) }
+
+        await coordinator().run()
+
+        #expect(episodes.fetchedIDs == [100, 101, 102])
+        #expect(pauses.taken == [.milliseconds(500), .milliseconds(500)])
+    }
+
+    @Test func aRateLimitedShowIsAskedAgainAfterAPause() async throws {
+        let limited = newShow(100)
+        newShow(101)
+        episodes.fail(id: 100, with: .rateLimited)
+
+        await coordinator().run()
+
+        #expect(episodes.fetchedIDs == [100, 100, 101])
+        #expect(pauses.taken == [.seconds(10), .milliseconds(500)])
+        #expect(limited.episodes.count == 1)
+        #expect(lastNetwork == clock.now)
+    }
+
+    @Test func aShowStillRateLimitedLeavesTheRunIncomplete() async throws {
+        let limited = newShow(100)
+        let other = newShow(101)
+        episodes.fail(id: 100, with: .rateLimited, .rateLimited)
+
+        await coordinator().run()
+
+        #expect(episodes.fetchedIDs == [100, 100, 101])
+        #expect(limited.episodes.isEmpty)
+        #expect(other.episodes.count == 1)
+        #expect(lastNetwork == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func cancelStopsTheRunAndWaitsForIt() async throws {
+        for id in 100...102 { newShow(id) }
+        pauses.hang(true)
+        let coordinator = coordinator()
+        let running = Task { await coordinator.run() }
+        while pauses.taken.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+
+        await coordinator.cancel()
+
+        #expect(episodes.fetchedIDs == [100])
+        #expect(lastNetwork == nil)
+        await running.value
+
+        // The next run starts afresh.
+        pauses.hang(false)
+        await coordinator.run()
+        #expect(Set(episodes.fetchedIDs.dropFirst()) == [100, 101, 102])
+        #expect(lastNetwork == clock.now)
+    }
+
+    @Test func aBlockedCoordinatorDoesNothing() async throws {
+        let movie = upcoming(.movies, "Example Movie", day: "2026-12-31")
+        newShow(100)
+        let coordinator = coordinator()
+        coordinator.isBlocked = { true }
+
+        await coordinator.run()
+        #expect(movie.status == .upcoming)
+        #expect(episodes.fetchedIDs.isEmpty)
+
+        coordinator.isBlocked = { false }
+        await coordinator.run()
+        #expect(movie.status == .didntWatch)
+        #expect(episodes.fetchedIDs == [100])
     }
 
     @Test func onlineReleaseInfoAsksNothingWithoutAKeyOrForOtherEntries() async throws {

@@ -43,7 +43,8 @@ final class RefreshCoordinator {
          notifier: any LocalNotifier,
          defaults: UserDefaults = .standard,
          now: @escaping () -> Date = { .now },
-         today: @escaping () -> ReleaseDay = { AppDay.today() }) {
+         today: @escaping () -> ReleaseDay = { AppDay.today() },
+         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.container = container
         self.episodes = episodes
         self.releases = releases
@@ -59,6 +60,11 @@ final class RefreshCoordinator {
         launched = true
         await run()
     }
+
+    // RED stubs.
+    var isBlocked: () -> Bool = { false }
+    func becameActive() async {}
+    func cancel() async {}
 
     /// Joins the run in progress, if there is one, instead of starting a second.
     func run() async {
