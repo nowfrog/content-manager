@@ -131,18 +131,31 @@ private struct ZoomableImage: UIViewRepresentable {
         /// A pinch that starts during a swipe down takes over from it. The pan lets the pinch
         /// begin (`shouldRecognizeSimultaneouslyWith`), and is then cancelled here.
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+            cancelDismissPan()
+        }
+
+        /// Only the pan has this delegate: it closes the viewer only at the fitted size, only
+        /// downwards, and never while a pinch is under way or two fingers are down.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let canvas else { return false }
+            guard canvas.isFitted, !isPinching else { return false }
+            let velocity = pan.velocity(in: canvas)
+            return velocity.y > 0 && abs(velocity.y) > abs(velocity.x)
+        }
+
+        /// A pinch has begun, or two fingers are on the image: the one-finger pan ignores the
+        /// second, so it has to be told.
+        private var isPinching: Bool {
+            guard let pinch = canvas?.scrollView.pinchGestureRecognizer else { return false }
+            return pinch.state == .began || pinch.state == .changed || pinch.numberOfTouches > 1
+        }
+
+        /// Stops a swipe down in progress, and brings the image back.
+        private func cancelDismissPan() {
             guard let pan = dismissPan, pan.state == .began || pan.state == .changed else { return }
             pan.isEnabled = false
             pan.isEnabled = true
             canvas?.settle()
-        }
-
-        /// Only the pan has this delegate: it closes the viewer only at the fitted size, and only downwards.
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, let canvas else { return false }
-            guard canvas.isFitted else { return false }
-            let velocity = pan.velocity(in: canvas)
-            return velocity.y > 0 && abs(velocity.y) > abs(velocity.x)
         }
 
         /// Only the pan has this delegate: a second finger down during the swipe can still begin
@@ -176,6 +189,12 @@ private struct ZoomableImage: UIViewRepresentable {
         @objc func panned(_ recognizer: UIPanGestureRecognizer) {
             guard let canvas else { return }
             let translation = recognizer.translation(in: canvas)
+            // A second finger turns the swipe into a pinch, which never closes the viewer.
+            if isPinching {
+                cancelDismissPan()
+                canvas.settle()
+                return
+            }
             switch recognizer.state {
             case .began, .changed:
                 canvas.follow(translation)
