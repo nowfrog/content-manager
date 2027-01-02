@@ -49,7 +49,11 @@ struct CoverImage: View {
                     placeholder
                 }
             }
+            // `clipped()` only clips the drawing: a filled image would still take the taps of
+            // the covers beside it, so the overlay takes none and the box itself is the target.
+            .allowsHitTesting(false)
             .clipped()
+            .contentShape(.rect)
             // A width, not a maximum height: in a scroll view the height on offer is unlimited,
             // so only the width can keep a tall image inside the size.
             .frame(width: fitting.map { min($0.width, $0.height * aspectRatio) })

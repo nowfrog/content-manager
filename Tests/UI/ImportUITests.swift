@@ -116,13 +116,7 @@ final class ImportUITests: XCTestCase {
         let tile = app.buttons["home.section.videogames"]
         XCTAssertTrue(tile.waitForExistence(timeout: 15))
         tile.tap()
-        openAll(in: app)
-        for id in ["section.filter", "filter.dimension.status"] {
-            let button = app.buttons[id]
-            XCTAssertTrue(button.waitForExistence(timeout: 15), "\(id) missing")
-            button.tap()
-        }
-        let backlog = app.buttons["filter.value.status.Backlog"]
+        let backlog = app.buttons["sectionhome.status.backlog"]
         XCTAssertTrue(backlog.waitForExistence(timeout: 15))
         XCTAssertEqual(backlog.value as? String, "120")
     }
