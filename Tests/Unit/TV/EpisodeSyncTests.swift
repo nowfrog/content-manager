@@ -396,8 +396,9 @@ import Testing
         try context.save()
         provider.set(showDetails(id: 42, episodes: seasonOne(3, aired: 3)))
 
-        try await sync.link(show, to: 42, today: tvToday)
+        let linked = try await sync.link(show, to: 42, today: tvToday)
 
+        #expect(linked)
         #expect(show.tvmazeID == 42)
         #expect(show.episodes.count == 3)
         #expect(watchedCodes(show) == ["S01E01"])
@@ -416,6 +417,21 @@ import Testing
         }
         #expect(show.tvmazeID == nil)
         #expect(try context.fetch(FetchDescriptor<CatalogIssue>()).map(\.kind) == ["unmatched"])
+    }
+
+    @Test func linkReportsFailureWhenNothingCanBeSaved() async throws {
+        let show = makeShow(context, linked: false)
+        try context.save()
+        provider.set(showDetails(id: 42, episodes: seasonOne(2, aired: 2)))
+        // The issue about the failure cannot be saved either.
+        let failing = EpisodeSync(provider: provider, context: context, notifier: notifier, save: { _ in
+            throw CocoaError(.fileWriteOutOfSpace)
+        })
+
+        let linked = try await failing.link(show, to: 42, today: tvToday)
+
+        #expect(!linked)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<TVEpisode>()) == 0)
     }
 
     @Test func relinkingToAnotherShowReplacesItsEpisodes() async throws {

@@ -56,6 +56,33 @@ final class TVShowUITests: XCTestCase {
     }
 
     @MainActor
+    func testDidntWatchCanUnmarkTheEpisodes() {
+        let app = openShow("Sample Show")
+        let season = app.buttons["detail.season.1"]
+        XCTAssertTrue(season.waitForExistence(timeout: 15), "no season")
+        XCTAssertEqual(season.label, "Season 1 (6/10)")
+
+        tap(app.buttons["detail.status.didntWatch"])
+        tap(app.buttons["Unmark Episodes"])
+        XCTAssertTrue(season.wait(for: \.label, toEqual: "Season 1 (0/10)", timeout: 15),
+                      "wrong season label: \(season.label)")
+    }
+
+    @MainActor
+    func testEditorAsksAboutTheTicksAndKeepsThem() {
+        let app = openShow("Sample Show")
+        tap(app.buttons["detail.edit"])
+        XCTAssertTrue(app.navigationBars["Edit"].waitForExistence(timeout: 15), "no editor")
+        scrollAndTap(app.buttons["editor.status.didntWatch"], in: app)
+        tap(app.buttons["editor.save"])
+        tap(app.buttons["Keep Episodes"])
+
+        XCTAssertTrue(app.buttons["editor.save"].waitForNonExistence(timeout: 15), "the editor stayed open")
+        XCTAssertTrue(app.buttons["detail.status.didntWatch"].wait(for: \.isSelected, toEqual: true, timeout: 15))
+        XCTAssertEqual(app.buttons["detail.season.1"].label, "Season 1 (6/10)")
+    }
+
+    @MainActor
     func testUnlinkedShowOffersLinkAndSaysOffline() {
         let app = openShow("Unlinked Show")
         tap(app.buttons["detail.tv.link"])

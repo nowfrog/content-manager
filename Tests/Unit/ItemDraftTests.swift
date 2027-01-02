@@ -360,4 +360,54 @@ struct ItemDraftTests {
         #expect(item.releaseDay == day)
         #expect(item.year == .year(2026))
     }
+
+    @Test func savingATVShowAsWatchedTicksTheAiredEpisodes() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let show = makeShow(container.mainContext, episodes: makeSeason(1, count: 3, aired: 2))
+        try container.mainContext.save()
+
+        var draft = ItemDraft(item: show)
+        draft.status = .watched
+        let followUp = try await draft.apply(to: show, coverStore: store, today: tvToday)
+
+        #expect(followUp == .none)
+        let stored = try #require(try ModelContext(container).fetch(FetchDescriptor<CatalogItem>()).first)
+        #expect(stored.status == .watched)
+        #expect(watchedCodes(stored) == ["S01E01", "S01E02"])
+    }
+
+    @Test func savingATVShowAsDidntWatchAsksAboutTheTicks() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let show = makeShow(container.mainContext, episodes: makeSeason(1, count: 3, aired: 2, watched: 1))
+        try container.mainContext.save()
+
+        var draft = ItemDraft(item: show)
+        draft.status = .didntWatch
+        let followUp = try await draft.apply(to: show, coverStore: store, today: tvToday)
+
+        #expect(followUp == .askToClearTicks)
+        #expect(show.status == .didntWatch)
+        #expect(watchedCodes(show) == ["S01E01"])
+    }
+
+    @Test func savingATVShowWithItsStatusUnchangedTicksNothing() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let container = try CatalogStore.makeContainer(inMemory: true)
+        let show = makeShow(container.mainContext, status: .watched,
+                            episodes: makeSeason(1, count: 3, aired: 2))
+        try container.mainContext.save()
+
+        var draft = ItemDraft(item: show)
+        draft.title = "Example Show"
+        let followUp = try await draft.apply(to: show, coverStore: store, today: tvToday)
+
+        #expect(followUp == .none)
+        #expect(show.title == "Example Show")
+        #expect(watchedCodes(show).isEmpty)
+    }
 }
