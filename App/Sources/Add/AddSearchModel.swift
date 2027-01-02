@@ -15,14 +15,20 @@ final class AddSearchModel {
     let section: CatalogSection
     private(set) var state = State.idle
 
-    /// Every change cancels the pending search and schedules one after the pause.
+    /// Every change cancels the pending search and schedules one after the pause. Spaces at
+    /// either end do not count: the same search is not made again.
     var query: String {
         get { text }
         set {
             guard newValue != text else { return }
+            let sameSearch = Self.trimmed(newValue) == Self.trimmed(text)
             text = newValue
-            schedule()
+            if !sameSearch { schedule() }
         }
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var text = ""
@@ -84,7 +90,7 @@ final class AddSearchModel {
 
     private func schedule() {
         let request = begin()
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.trimmed(text)
         guard !trimmed.isEmpty else {
             state = .idle
             return

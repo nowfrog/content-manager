@@ -98,7 +98,11 @@ private struct AddSearchList: View {
     @FocusState private var queryFocused: Bool
     @State private var focusedOnce = false
     @State private var showsScanner = false
-    @State private var scanUnavailable = false
+    /// Why scanning cannot be done, shown in an alert.
+    @State private var scanProblem: String?
+    /// The scanner closed because the camera failed; told once the sheet is gone, as an alert
+    /// asked for while it closes is lost.
+    @State private var scannerFailed = false
 
     var body: some View {
         List {
@@ -122,11 +126,19 @@ private struct AddSearchList: View {
             try? await Task.sleep(for: .milliseconds(500))
             if !queryFocused, model.query.isEmpty { queryFocused = true }
         }
-        .sheet(isPresented: $showsScanner) {
+        .sheet(isPresented: $showsScanner, onDismiss: {
+            if scannerFailed {
+                scannerFailed = false
+                scanProblem = ISBNScannerView.cameraUnavailableMessage
+            }
+        }) {
             NavigationStack {
                 ISBNScannerView { isbn in
                     showsScanner = false
                     model.scanned(isbn: isbn)
+                } onFailure: {
+                    scannerFailed = true
+                    showsScanner = false
                 }
                 .ignoresSafeArea()
                 .navigationTitle("Scan ISBN")
@@ -138,7 +150,9 @@ private struct AddSearchList: View {
                 }
             }
         }
-        .alert("Scanning isn't available on this device.", isPresented: $scanUnavailable) {}
+        .alert(scanProblem ?? "", isPresented: Binding(
+            get: { scanProblem != nil }, set: { if !$0 { scanProblem = nil } })
+        ) {}
     }
 
     private var searchBar: some View {
@@ -238,11 +252,11 @@ private struct AddSearchList: View {
     }
 
     private func scan() {
-        if ISBNScannerView.isAvailable {
+        if let problem = ISBNScannerView.problemHere {
+            scanProblem = problem
+        } else {
             queryFocused = false
             showsScanner = true
-        } else {
-            scanUnavailable = true
         }
     }
 }
