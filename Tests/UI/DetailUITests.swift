@@ -409,9 +409,11 @@ final class DetailUITests: XCTestCase {
         // Bar buttons take touches a little around their frame.
         let x = min(under.maxX - 4, edit.minX - 24)
         XCTAssertGreaterThan(x, under.minX + 2, "no cover next to Edit: \(under) \(edit)")
-        XCTAssertLessThan(under.minY, more.midY, "the cover is not under ⋯'s height: \(under) \(more)")
+        // The cover may stop scrolling a fraction of a point below ⋯'s middle: tap just inside it, still in the bar.
+        let y = max(more.midY, under.minY + 3)
+        XCTAssertLessThan(y, more.maxY, "the cover is not under ⋯'s height: \(under) \(more)")
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        origin.withOffset(CGVector(dx: x, dy: more.midY)).tap()
+        origin.withOffset(CGVector(dx: x, dy: y)).tap()
         XCTAssertFalse(viewer.waitForExistence(timeout: 3),
                        "a tap in the bar over the cover opened the viewer: \(under) \(bar) \(edit)")
         XCTAssertFalse(app.buttons["editor.save"].exists,
