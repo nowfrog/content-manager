@@ -312,15 +312,24 @@ private func makeModel(_ provider: RecordingProvider, gate: SleepGate,
 }
 
 @Test func scanningIsRefusedWithAReasonWhenItCannotWork() {
-    #expect(ISBNScannerView.unavailableMessage(isSupported: false, authorization: .authorized, isAvailable: false)
-        == "Scanning isn't available on this device.")
+    #expect(ISBNScannerView.gate(isSupported: false, authorization: .authorized, isAvailable: true)
+        == .refused("Scanning isn't available on this device."))
+    // A device without the scanner is refused before the camera is asked for.
+    #expect(ISBNScannerView.gate(isSupported: false, authorization: .notDetermined, isAvailable: false)
+        == .refused("Scanning isn't available on this device."))
     for denied in [AVAuthorizationStatus.denied, .restricted] {
-        #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: denied, isAvailable: false)
-            == ISBNScannerView.cameraUnavailableMessage)
+        #expect(ISBNScannerView.gate(isSupported: true, authorization: denied, isAvailable: false)
+            == .refused(ISBNScannerView.cameraUnavailableMessage))
     }
-    #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: .authorized, isAvailable: false)
-        == ISBNScannerView.cameraUnavailableMessage)
-    // Not asked yet: the scanner asks when it opens.
-    #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: .notDetermined, isAvailable: true) == nil)
-    #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: .authorized, isAvailable: true) == nil)
+    #expect(ISBNScannerView.gate(isSupported: true, authorization: .authorized, isAvailable: false)
+        == .refused(ISBNScannerView.cameraUnavailableMessage))
+    #expect(ISBNScannerView.gate(isSupported: true, authorization: .authorized, isAvailable: true) == .open)
+}
+
+@Test func aFirstScanAsksForTheCameraWhateverTheScannerSaysBefore() {
+    // Before the answer the scanner can report itself unavailable: the prompt must still come.
+    #expect(ISBNScannerView.gate(isSupported: true, authorization: .notDetermined, isAvailable: false)
+        == .askForAccess)
+    #expect(ISBNScannerView.gate(isSupported: true, authorization: .notDetermined, isAvailable: true)
+        == .askForAccess)
 }
