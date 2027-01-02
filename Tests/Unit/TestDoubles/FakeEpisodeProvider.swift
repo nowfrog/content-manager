@@ -9,6 +9,7 @@ final class FakeEpisodeProvider: EpisodeProvider {
         var lookups: [String: Int] = [:]
         var error: ProviderError?
         var fetchedIDs: [Int] = []
+        var requestedWindows: [UpdatesWindow] = []
     }
 
     private let state: Mutex<State>
@@ -43,6 +44,11 @@ final class FakeEpisodeProvider: EpisodeProvider {
         state.withLock { $0.fetchedIDs }
     }
 
+    /// The windows `updatedShows` was asked for, in order.
+    var requestedWindows: [UpdatesWindow] {
+        state.withLock { $0.requestedWindows }
+    }
+
     func show(id: Int) async throws(ProviderError) -> ShowDetails {
         let result: Result<ShowDetails, ProviderError> = state.withLock { state in
             state.fetchedIDs.append(id)
@@ -73,6 +79,7 @@ final class FakeEpisodeProvider: EpisodeProvider {
 
     func updatedShows(_ window: UpdatesWindow) async throws(ProviderError) -> [Int: Int] {
         let result: Result<[Int: Int], ProviderError> = state.withLock { state in
+            state.requestedWindows.append(window)
             if let error = state.error { return .failure(error) }
             return .success(state.updates)
         }

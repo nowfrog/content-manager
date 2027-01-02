@@ -125,6 +125,18 @@ struct ReleaseCheckerTests {
         ])
     }
 
+    @Test func aNewEpisodeAlreadyWatchedIsNotAnnounced() async throws {
+        defaults.set("2026-12-20", forKey: "release.lastCheckDay")
+        _ = makeShow(context, episodes: [
+            Ep(number: 1, air: "2026-12-20", watched: true),
+            Ep(number: 2, air: "2026-12-24", watched: true),
+        ])
+
+        _ = try await checker().run(today: tvToday)
+
+        #expect(await notifier.posted.isEmpty)
+    }
+
     @Test func firstRunSendsNoEpisodeNotifications() async throws {
         _ = makeShow(context, episodes: [
             Ep(number: 1, air: "2026-06-01", watched: true), Ep(number: 2, air: "2026-12-31"),
