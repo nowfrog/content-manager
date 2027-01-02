@@ -110,6 +110,7 @@ final class SectionHomeUITests: XCTestCase {
         tap("sectionhome.status.playing", in: app)
         XCTAssertTrue(app.navigationBars["Playing"].waitForExistence(timeout: 15))
         tap("section.add", in: app)
+        tap("add.manual", in: app)
         let playing = app.buttons["editor.status.playing"]
         // The form is lazy, and the status rows start below the fold.
         for _ in 0..<4 where !playing.exists { app.swipeUp() }

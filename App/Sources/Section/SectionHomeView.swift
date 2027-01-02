@@ -21,7 +21,7 @@ struct SectionHomeView: View {
                 }
             }
             .sheet(isPresented: $showsEditor) {
-                ItemEditorView(mode: .add(section))
+                AddSearchView(section: section, status: nil)
             }
     }
 }

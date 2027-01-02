@@ -48,6 +48,7 @@ final class ReleaseUITests: XCTestCase {
         let app = launch()
         tap(app.buttons["home.section.movies"])
         tap(app.buttons["section.add"])
+        tap(app.buttons["add.manual"])
         XCTAssertTrue(app.navigationBars["Add Movie"].waitForExistence(timeout: 15))
 
         let upcoming = app.buttons["editor.status.upcoming"]
