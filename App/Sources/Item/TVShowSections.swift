@@ -171,11 +171,11 @@ private struct SeasonDisclosureStyle<Check: View>: DisclosureGroupStyle {
 extension View {
     /// Asked after a show is set to Didn't Watch while some of its episodes are ticked.
     /// Dismissing the question keeps them.
-    func clearTicksQuestion(isPresented: Binding<Bool>, of show: CatalogItem,
+    func clearTicksQuestion(isPresented: Binding<Bool>, of show: CatalogItem?,
                             onSaveFailure: @escaping () -> Void) -> some View {
         confirmationDialog("Also unmark all episodes?", isPresented: isPresented, titleVisibility: .visible) {
             Button("Unmark Episodes", role: .destructive) {
-                guard let context = show.modelContext else { return }
+                guard let show, let context = show.modelContext else { return }
                 ShowTicks.clearTicks(of: show)
                 do {
                     try context.save()

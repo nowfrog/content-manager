@@ -40,9 +40,13 @@ struct EpisodeSync {
 
     /// Links the show to `tvmazeID`, syncs it and closes its "unmatched" issues. If the fetch
     /// fails, the show stays as it was. Relinking to another show drops the old show's episodes.
-    func link(_ show: CatalogItem, to tvmazeID: Int, today: ReleaseDay) async throws(ProviderError) {
+    ///
+    /// Returns whether the link was stored: false if it could not be saved, or the show was deleted
+    /// while the request was out.
+    @discardableResult
+    func link(_ show: CatalogItem, to tvmazeID: Int, today: ReleaseDay) async throws(ProviderError) -> Bool {
         let details = try await provider.show(id: tvmazeID)
-        guard isLive(show) else { return }
+        guard isLive(show) else { return false }
         if let previous = show.tvmazeID, previous != tvmazeID {
             let old = show.episodes
             show.episodes.removeAll()
@@ -54,7 +58,7 @@ struct EpisodeSync {
         }
         show.tvmazeID = tvmazeID
         let notifications = apply(details, to: show, today: today)
-        await commit(show, posting: notifications) { try closeUnmatchedIssues(of: show) }
+        return await commit(show, posting: notifications) { try closeUnmatchedIssues(of: show) }
     }
 
     // MARK: - Applying
@@ -185,9 +189,10 @@ struct EpisodeSync {
 
     /// Runs `changes`, saves, and only then posts `notifications`. On failure everything unsaved is
     /// rolled back and an "online" issue about the show is recorded instead; the next successful
-    /// save of the show closes it.
+    /// save of the show closes it. Returns whether the changes were saved.
+    @discardableResult
     private func commit(_ show: CatalogItem, posting notifications: [LocalNotification],
-                        changes: () throws -> Void = {}) async {
+                        changes: () throws -> Void = {}) async -> Bool {
         do {
             try changes()
             try closeSaveFailures(of: show)
@@ -196,9 +201,10 @@ struct EpisodeSync {
             Self.log.error("Could not save episodes: \(String(describing: error), privacy: .public)")
             context.rollback()
             recordSaveFailure(of: show)
-            return
+            return false
         }
         for notification in notifications { await notifier.post(notification) }
+        return true
     }
 
     private func recordSaveFailure(of show: CatalogItem) {

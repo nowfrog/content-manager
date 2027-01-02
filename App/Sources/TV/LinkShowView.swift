@@ -20,7 +20,8 @@ struct LinkShowView: View {
     @State private var request: Request
     @State private var phase = Phase.idle
     @State private var linking: Task<Void, Never>?
-    @State private var saveFailed = false
+    /// Why the last link failed, shown over the results.
+    @State private var failure: String?
 
     @Environment(OnlineServices.self) private var online
     @Environment(\.dismiss) private var dismiss
@@ -32,21 +33,32 @@ struct LinkShowView: View {
 
     var body: some View {
         NavigationStack {
-            content
-                .navigationTitle("Link to TVmaze")
-                .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $request.text,
-                            placement: .navigationBarDrawer(displayMode: .always),
-                            prompt: "Search TVmaze")
-                // The same text again: a retry.
-                .onSubmit(of: .search) { request.attempt += 1 }
-                .task(id: request) { await search() }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                    }
+            // One view whatever the phase: a change of branch must not restart the search.
+            ZStack {
+                content
+                    .disabled(linking != nil)
+                if linking != nil {
+                    ProgressView("Getting episodes…")
+                        .padding(24)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 18))
                 }
-                .alert(EpisodeSync.saveFailedDetail, isPresented: $saveFailed) {}
+            }
+            .navigationTitle("Link to TVmaze")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $request.text,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search TVmaze")
+            // The same text again: a retry.
+            .onSubmit(of: .search) { request.attempt += 1 }
+            .task(id: request) { await search() }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .alert(failure ?? "", isPresented: Binding(
+                get: { failure != nil }, set: { if !$0 { failure = nil } })
+            ) {}
         }
         // Closing the sheet gives up on a link still being fetched, which then changes nothing.
         .onDisappear { linking?.cancel() }
@@ -54,24 +66,20 @@ struct LinkShowView: View {
 
     @ViewBuilder
     private var content: some View {
-        if linking != nil {
-            ProgressView("Getting episodes…")
-        } else {
-            switch phase {
-            case .idle:
-                Color.clear
-            case .searching:
-                ProgressView()
-            case .results(let results) where results.isEmpty:
-                ContentUnavailableView.search(text: request.text)
-            case .results(let results):
-                List(results) { result in
-                    Button { link(result) } label: { row(result) }
-                        .accessibilityIdentifier("link.result.\(result.id)")
-                }
-            case .failed(let message):
-                ContentUnavailableView(message, systemImage: "exclamationmark.triangle")
+        switch phase {
+        case .idle:
+            Color.clear
+        case .searching:
+            ProgressView()
+        case .results(let results) where results.isEmpty:
+            ContentUnavailableView.search(text: request.text)
+        case .results(let results):
+            List(results) { result in
+                Button { link(result) } label: { row(result) }
+                    .accessibilityIdentifier("link.result.\(result.id)")
             }
+        case .failed(let message):
+            ContentUnavailableView(message, systemImage: "exclamationmark.triangle")
         }
     }
 
@@ -114,28 +122,16 @@ struct LinkShowView: View {
         linking = Task {
             defer { linking = nil }
             do throws(ProviderError) {
-                try await sync.link(show, to: id, today: AppDay.today())
+                let linked = try await sync.link(show, to: id, today: AppDay.today())
+                // A show deleted meanwhile has nothing left to report.
+                if linked || show.isDeleted || show.modelContext == nil {
+                    dismiss()
+                } else {
+                    failure = EpisodeSync.saveFailedDetail
+                }
             } catch {
-                if !Task.isCancelled { phase = .failed(error.message) }
-                return
-            }
-            // `link` returns normally when it could not save: it leaves an issue instead.
-            if hasSaveFailure(in: context) {
-                saveFailed = true
-            } else {
-                dismiss()
+                if !Task.isCancelled { failure = error.message }
             }
         }
-    }
-
-    private func hasSaveFailure(in context: ModelContext) -> Bool {
-        let itemID: UUID? = show.id
-        let kind = "online"
-        let detail = EpisodeSync.saveFailedDetail
-        let issues = FetchDescriptor<CatalogIssue>(predicate: #Predicate {
-            $0.kind == kind && $0.itemID == itemID && $0.detail == detail
-        })
-        // If even this cannot be read, storage is failing.
-        return (try? context.fetchCount(issues)) != 0
     }
 }
