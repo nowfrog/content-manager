@@ -32,7 +32,7 @@ extension CatalogSection {
         switch self {
         case .books, .comics, .mangas: [.field(.series), .field(.authors), .field(.language), .year]
         case .movies, .tvShows: [.field(.directors), .field(.actors), .year]
-        case .videogames: [.field(.platform), .year]
+        case .videogames: [.field(.platform), .field(.region), .year]
         }
     }
 

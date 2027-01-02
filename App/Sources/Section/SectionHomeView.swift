@@ -42,7 +42,7 @@ private struct SectionHomeList: View {
         let counts = items.reduce(into: [ItemStatus: Int]()) { $0[$1.status, default: 0] += 1 }
         List {
             Section {
-                row("All", systemImage: "tray.full", tint: section.tileColors.0, count: items.count,
+                row("All", systemImage: "tray.full", tint: section.accentColor, count: items.count,
                     value: CatalogScope(section: section))
                     .accessibilityIdentifier("sectionhome.all")
                 ForEach(section.statuses, id: \.self) { status in
@@ -52,9 +52,12 @@ private struct SectionHomeList: View {
             }
             Section("Filters") {
                 ForEach(section.browseDimensions, id: \.self) { dimension in
-                    NavigationLink(section.browseTitle(for: dimension),
-                                   value: FilterBrowse(section: section, dimension: dimension))
-                        .accessibilityIdentifier("sectionhome.filter.\(dimension.id)")
+                    let title = section.browseTitle(for: dimension)
+                    NavigationLink(value: FilterBrowse(section: section, dimension: dimension)) {
+                        FieldLabel(title: title, systemImage: dimension.systemImage, section: section)
+                    }
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier("sectionhome.filter.\(dimension.id)")
                 }
             }
         }

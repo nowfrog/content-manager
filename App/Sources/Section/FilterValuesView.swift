@@ -35,7 +35,16 @@ struct FilterValuesView: View {
                 LabeledContent {
                     Text(value.count, format: .number)
                 } label: {
-                    Text(value.display)
+                    if dimension == .field(.platform) && !value.key.isEmpty {
+                        HStack(spacing: 12) {
+                            PlatformIcon(stored: value.display)
+                                .foregroundStyle(section.accentColor)
+                                .frame(width: 56)
+                            Text(value.display)
+                        }
+                    } else {
+                        Text(value.display)
+                    }
                 }
             }
             .accessibilityLabel(value.display)

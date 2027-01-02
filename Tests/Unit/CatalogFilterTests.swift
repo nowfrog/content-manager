@@ -45,7 +45,7 @@ struct CatalogFilterTests {
         #expect(found.map(\.count) == [1, 2])
     }
 
-    @Test func browseDimensionsAndSectionsPerSection() {
+    @Test func browseDimensionsPerSection() {
         for section in [CatalogSection.books, .comics, .mangas] {
             #expect(section.browseDimensions == [.field(.series), .field(.authors), .field(.language), .year])
             #expect(section.browseDimensions.map { section.browseTitle(for: $0) }
@@ -58,9 +58,9 @@ struct CatalogFilterTests {
                     == ["Directors", "Actors", "Release Date"])
             #expect(section.browseSections == [.movies, .tvShows])
         }
-        #expect(CatalogSection.videogames.browseDimensions == [.field(.platform), .year])
+        #expect(CatalogSection.videogames.browseDimensions == [.field(.platform), .field(.region), .year])
         #expect(CatalogSection.videogames.browseDimensions.map { CatalogSection.videogames.browseTitle(for: $0) }
-                == ["Platform", "Release Date"])
+                == ["Platform", "Region", "Release Date"])
         #expect(CatalogSection.videogames.browseSections == [.videogames])
     }
 

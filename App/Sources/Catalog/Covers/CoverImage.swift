@@ -26,6 +26,11 @@ struct CoverImage: View {
         fileName.flatMap { CoverStore.shared.url(for: $0, thumbnail: thumbnail) }
     }
 
+    /// The cover as already decoded for a screen, if it still is in memory.
+    static func cachedImage(fileName: String, thumbnail: Bool) -> UIImage? {
+        CoverStore.shared.url(for: fileName, thumbnail: thumbnail).flatMap { CoverCache.shared.image(for: $0) }
+    }
+
     private var image: UIImage? {
         guard let url else { return nil }
         if let cached = CoverCache.shared.image(for: url) { return cached }

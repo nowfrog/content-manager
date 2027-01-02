@@ -15,6 +15,9 @@ struct ItemDetailView: View {
     @State private var isSavingCover = false
     @State private var errorMessage: String?
 
+    @Namespace private var coverTransition
+    private static let coverTransitionID = "cover"
+
     @Environment(\.dismiss) private var dismiss
 
     /// The item can be deleted from another tab while this screen is still on a stack,
@@ -63,7 +66,9 @@ struct ItemDetailView: View {
         }
         .fullScreenCover(isPresented: $showsCoverViewer) {
             if let fileName = item.coverFileName {
+                // Zooms out of the cover and back into it, like Photos.
                 CoverViewer(fileName: fileName, title: item.title)
+                    .navigationTransition(.zoom(sourceID: Self.coverTransitionID, in: coverTransition))
             }
         }
     }
@@ -71,18 +76,30 @@ struct ItemDetailView: View {
     // MARK: - Cover and heading
 
     /// Tapping the cover opens it full screen; a placeholder has nothing to open.
+    /// Only the image itself takes the tap: its hit area is exactly its clipped shape.
     @ViewBuilder
     private var cover: some View {
         if item.coverFileName != nil {
-            Button { showsCoverViewer = true } label: { coverArt }
-                .buttonStyle(.plain)
+            coverArt
+                .matchedTransitionSource(id: Self.coverTransitionID, in: coverTransition) { source in
+                    source.clipShape(.rect(cornerRadius: 18))
+                }
+                .contentShape(.rect(cornerRadius: 18))
+                .onTapGesture { openCover() }
                 .disabled(isChangingCover)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Shows the cover full screen")
+                .accessibilityAction { openCover() }
                 .accessibilityIdentifier("detail.cover")
         } else {
             coverArt
                 .accessibilityIdentifier("detail.cover")
         }
+    }
+
+    private func openCover() {
+        guard !isChangingCover else { return }
+        showsCoverViewer = true
     }
 
     private var coverArt: some View {
@@ -170,7 +187,10 @@ struct ItemDetailView: View {
     private struct FilledField: Identifiable {
         let id: String
         let title: String
+        let systemImage: String
         let value: String
+        /// The stored platform, whose logo goes before the value.
+        var platform: String?
     }
 
     private var filledFields: [FilledField] {
@@ -182,14 +202,17 @@ struct ItemDetailView: View {
             case .language: item.language
             case .directors: item.directors.joined(separator: ", ")
             case .actors: item.actors.joined(separator: ", ")
-            case .platform: item.platform
+            case .platform: GamePlatform.displayName(item.platform)
             case .region: item.region?.title ?? ""
             }
-            return value.isEmpty ? nil : FilledField(id: field.rawValue, title: field.title, value: value)
+            guard !value.isEmpty else { return nil }
+            return FilledField(id: field.rawValue, title: field.title, systemImage: field.systemImage, value: value,
+                               platform: field == .platform ? item.platform : nil)
         }
         let release = ReleaseText.text(for: item, today: AppDay.today())
         if !release.isEmpty {
-            rows.append(FilledField(id: "releaseDate", title: item.section.browseTitle(for: .year), value: release))
+            rows.append(FilledField(id: "releaseDate", title: item.section.browseTitle(for: .year),
+                                    systemImage: FilterDimension.year.systemImage, value: release))
         }
         return rows
     }
@@ -201,8 +224,16 @@ struct ItemDetailView: View {
             card {
                 ForEach(rows) { row in
                     if row.id != rows.first?.id { Divider() }
-                    LabeledContent(row.title) {
-                        Text(row.value).multilineTextAlignment(.trailing)
+                    LabeledContent {
+                        HStack(spacing: 8) {
+                            if let platform = row.platform {
+                                PlatformIcon(stored: platform)
+                                    .foregroundStyle(item.section.accentColor)
+                            }
+                            Text(row.value).multilineTextAlignment(.trailing)
+                        }
+                    } label: {
+                        FieldLabel(title: row.title, systemImage: row.systemImage, section: item.section)
                     }
                     .padding(.vertical, 14)
                     .accessibilityIdentifier("detail.field.\(row.id)")

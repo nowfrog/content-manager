@@ -60,6 +60,16 @@ final class SectionHomeUITests: XCTestCase {
         let ys = rows.map { app.buttons["sectionhome.\($0.0)"].frame.minY }
         XCTAssertEqual(ys, ys.sorted(), "rows out of order")
         XCTAssertTrue(app.buttons["section.add"].exists)
+        let gameFilters = [(id: "platform", title: "Platform"), (id: "region", title: "Region"),
+                           (id: "year", title: "Release Date")]
+        for filter in gameFilters {
+            let row = app.buttons["sectionhome.filter.\(filter.id)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(filter.id) missing")
+            XCTAssertEqual(row.label, filter.title)
+        }
+        let gameFilterYs = gameFilters.map { app.buttons["sectionhome.filter.\($0.id)"].frame.minY }
+        XCTAssertEqual(gameFilterYs, gameFilterYs.sorted(), "game filters out of order")
+        snapshot(app, named: "12b-Section-Home-Games")
 
         tap("sectionhome.status.backlog", in: app)
         XCTAssertTrue(app.navigationBars["Backlog"].waitForExistence(timeout: 15))
