@@ -7,7 +7,7 @@ import SwiftData
 struct ContentManagerApp: App {
     @State private var keys: APIKeyStore
     /// Held by the app itself: a rebuilt root must not lose a running import and allow a second one.
-    @State private var importOwner = ImportOwner()
+    @State private var importOwner: ImportOwner
     @State private var online: OnlineServices
     private let container: Result<ModelContainer, Error>
     /// Nil when the catalog could not be opened.
@@ -94,11 +94,23 @@ struct ContentManagerApp: App {
         }
         #endif
         container = result
-        _refresh = State(initialValue: (try? result.get()).map { container in
+        let refresh = (try? result.get()).map { container in
             RefreshCoordinator(container: container, episodes: services.sources.tvmaze,
                                releases: OnlineReleaseInfo(sources: services.sources),
                                notifier: GatedNotifier.system)
-        })
+        }
+        let importOwner = ImportOwner()
+        if let refresh {
+            // An import rewrites the shows the refresh is downloading, and leaves them without
+            // episodes: the refresh stops first, waits while it runs and then starts over.
+            refresh.isBlocked = { importOwner.isImporting }
+            importOwner.willImport = { await refresh.cancel() }
+            importOwner.didImport = { Task { await refresh.run() } }
+        }
+        _refresh = State(initialValue: refresh)
+        _importOwner = State(initialValue: importOwner)
+        // Before anything can post one.
+        ForegroundNotifications.install()
     }
 
     var body: some Scene {
@@ -122,13 +134,20 @@ struct ContentManagerApp: App {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { Self.scheduleRefresh() }
+            switch phase {
+            case .background:
+                Self.scheduleRefresh()
+            case .active:
+                // iOS can keep the app in memory for days: the release day comes while it waits.
+                Task { await refresh?.becameActive() }
+            default:
+                break
+            }
         }
-        .backgroundTask(.appRefresh(RefreshCoordinator.taskIdentifier)) { [refresh, importOwner] in
+        .backgroundTask(.appRefresh(RefreshCoordinator.taskIdentifier)) { [refresh] in
             // The next one, so that they go on while the app is not opened.
             Self.scheduleRefresh()
-            // An import is rewriting the catalog: wait for the next time.
-            guard await importOwner.job == nil else { return }
+            // Does nothing while an import is rewriting the catalog.
             await refresh?.run()
         }
     }
