@@ -325,7 +325,8 @@ final class DetailUITests: XCTestCase {
                                         file: StaticString = #filePath, line: UInt = #line) -> (CGRect, CGRect) {
         let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
         let bar = app.navigationBars.firstMatch.frame
-        let distance = cover.frame.minY - bar.minY
+        // A little past the bar's top: the drag moves the content less than the finger.
+        let distance = cover.frame.minY - bar.minY + 30
         let start = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
