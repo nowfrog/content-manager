@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Takes the tabs that show items back to their first screen. For after items are deleted in
+    /// bulk: screens left open on them do not notice.
+    @Entry var restartBrowsing: @MainActor () -> Void = {}
+}
+
 /// The app's root: a system `TabView` (Liquid Glass tab bar on iOS 26) with four tabs.
 /// Search is an ordinary third tab — `role: .search` would detach it to the trailing end.
 /// Each `Tab` gets `accessibilityIdentifier("tab.<name>")` on the tab itself (not its content).
@@ -11,7 +17,7 @@ struct RootTabView: View {
     }
 
     @State private var selection: TabID = .library
-    /// Changes when the whole catalog is replaced, to start the browsing tabs over.
+    /// Changes when the whole catalog is replaced or parts of it deleted, to start the browsing tabs over.
     @State private var generation = 0
     @Environment(ImportOwner.self) private var importOwner
 
@@ -32,6 +38,7 @@ struct RootTabView: View {
             .accessibilityIdentifier("tab.search")
             Tab("Settings", systemImage: "gearshape", value: TabID.settings) {
                 NavigationStack { SettingsView() }
+                    .environment(\.restartBrowsing) { generation += 1 }
             }
             .accessibilityIdentifier("tab.settings")
         }
