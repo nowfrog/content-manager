@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftData
 import SwiftUI
 
@@ -252,11 +253,26 @@ private struct AddSearchList: View {
     }
 
     private func scan() {
-        if let problem = ISBNScannerView.problemHere {
+        switch ISBNScannerView.gateHere {
+        case .open:
+            openScanner()
+        case .refused(let problem):
             scanProblem = problem
-        } else {
-            queryFocused = false
-            showsScanner = true
+        case .askForAccess:
+            Task {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+                switch ISBNScannerView.gateHere {
+                case .open: openScanner()
+                case .refused(let problem): scanProblem = problem
+                // Still unanswered: it cannot be asked again from here.
+                case .askForAccess: scanProblem = ISBNScannerView.cameraUnavailableMessage
+                }
+            }
         }
+    }
+
+    private func openScanner() {
+        queryFocused = false
+        showsScanner = true
     }
 }

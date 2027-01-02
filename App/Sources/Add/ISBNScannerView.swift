@@ -12,19 +12,31 @@ struct ISBNScannerView: UIViewControllerRepresentable {
     nonisolated static let cameraUnavailableMessage =
         "The camera isn't available. Allow camera access for Content Manager in Settings to scan an ISBN."
 
-    /// Why scanning cannot start here, or nil when the scanner can open.
-    @MainActor static var problemHere: String? {
-        unavailableMessage(isSupported: DataScannerViewController.isSupported,
-                           authorization: AVCaptureDevice.authorizationStatus(for: .video),
-                           isAvailable: DataScannerViewController.isAvailable)
+    /// What a tap on scan leads to.
+    enum Gate: Equatable {
+        case open
+        /// The camera was never asked for: ask, then decide again.
+        case askForAccess
+        /// Cannot scan, for this reason.
+        case refused(String)
     }
 
-    nonisolated static func unavailableMessage(isSupported: Bool, authorization: AVAuthorizationStatus,
-                                               isAvailable: Bool) -> String? {
-        guard isSupported else { return "Scanning isn't available on this device." }
+    /// The gate on this device, now.
+    @MainActor static var gateHere: Gate {
+        gate(isSupported: DataScannerViewController.isSupported,
+             authorization: AVCaptureDevice.authorizationStatus(for: .video),
+             isAvailable: DataScannerViewController.isAvailable)
+    }
+
+    /// The device must have the scanner. Then the camera is asked for if it never was, since
+    /// the scanner can count itself unavailable until the answer.
+    nonisolated static func gate(isSupported: Bool, authorization: AVAuthorizationStatus,
+                                 isAvailable: Bool) -> Gate {
+        guard isSupported else { return .refused("Scanning isn't available on this device.") }
         switch authorization {
-        case .denied, .restricted: return cameraUnavailableMessage
-        default: return isAvailable ? nil : cameraUnavailableMessage
+        case .notDetermined: return .askForAccess
+        case .denied, .restricted: return .refused(cameraUnavailableMessage)
+        default: return isAvailable ? .open : .refused(cameraUnavailableMessage)
         }
     }
 
@@ -54,7 +66,9 @@ struct ISBNScannerView: UIViewControllerRepresentable {
         do {
             try scanner.startScanning()
         } catch {
-            context.coordinator.fail()
+            // Not during the view update: the failure changes the state of the screen.
+            let coordinator = context.coordinator
+            Task { @MainActor in coordinator.fail() }
         }
     }
 
