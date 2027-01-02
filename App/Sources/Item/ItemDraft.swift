@@ -20,6 +20,8 @@ struct ItemDraft: Equatable {
     /// A newly picked image, stored when the draft is saved.
     var pendingCoverData: Data?
     var removeCover = false
+    /// The online links, stored with a new item only: an edit never changes them.
+    var onlineIDs = OnlineIDs()
 
     private let section: CatalogSection
     /// Nil until the user picks a status.
@@ -41,14 +43,32 @@ struct ItemDraft: Equatable {
         chosenStatus = status
     }
 
-    /// A new draft started from an online search result: only its title and year are taken,
-    /// the rest is the user's to fill in. `today` is for the release date, not prefilled yet.
+    /// A new draft started from an online search result (§5): only its title, its year (or its day,
+    /// if it is still to come) and its online links are taken; the rest is the user's to fill in,
+    /// a game's platform and region included.
+    ///
+    /// It is Upcoming when the day is after `today`, or the year is TBA or after this one; otherwise
+    /// it has the passed `status`, or the section's released one.
     init(section: CatalogSection, status: ItemStatus? = nil, prefill: SearchResult?,
          today: ReleaseDay = AppDay.today()) {
         self.init(section: section, status: status)
         guard let prefill else { return }
         title = Self.normalized(prefill.title)
-        yearText = prefill.year.displayText
+        onlineIDs = prefill.ids
+        let isUpcoming: Bool
+        if let day = prefill.releaseDay, day > today {
+            releaseDay = day
+            yearText = ItemYear.year(day.year).displayText
+            isUpcoming = true
+        } else {
+            yearText = prefill.year.displayText
+            switch prefill.year {
+            case .tba: isUpcoming = true
+            case .year(let year): isUpcoming = year > today.year
+            case .none: isUpcoming = false
+            }
+        }
+        chosenStatus = isUpcoming ? .upcoming : status ?? section.releasedStatus
     }
 
     init(item: CatalogItem) {
@@ -66,6 +86,8 @@ struct ItemDraft: Equatable {
         actors = item.actors
         region = item.region
         releaseDay = item.releaseDay
+        onlineIDs = OnlineIDs(tmdb: item.tmdbID, imdb: item.imdbID, tvmaze: item.tvmazeID,
+                              igdb: item.igdbID, isbn: item.isbn)
     }
 
     /// Sets the day picked in the editor, and the year to its year.
@@ -150,8 +172,35 @@ struct ItemDraft: Equatable {
         try checkValid()
         let cover = try await Self.store(pendingCoverData, in: coverStore)
         let item = CatalogItem(section: section, title: "")
-        write(to: item)
+        write(to: item, includingIDs: true)
         item.coverFileName = cover
+        return item
+    }
+
+    /// Makes the new item, inserts it in `context` and saves it. If the cover of its search result
+    /// could not be downloaded, an "online" issue about the item says so, saved with it. If saving
+    /// fails, neither stays in the context and the new cover files are deleted.
+    @discardableResult
+    @MainActor
+    func insert(into context: ModelContext, section: CatalogSection, coverStore: CoverStore,
+                coverDownloadFailed: Bool = false) async throws -> CatalogItem {
+        let item = try await makeItem(section: section, coverStore: coverStore)
+        context.insert(item)
+        var issue: CatalogIssue?
+        if coverDownloadFailed {
+            let new = CatalogIssue(kind: "online", title: item.title,
+                                   detail: CoverDownload.issueDetail(title: item.title), itemID: item.id)
+            context.insert(new)
+            issue = new
+        }
+        do {
+            try context.save()
+        } catch {
+            if let issue { context.delete(issue) }
+            context.delete(item)
+            if let cover = item.coverFileName { Self.deleteCover(cover, in: coverStore) }
+            throw error
+        }
         return item
     }
 
@@ -178,7 +227,7 @@ struct ItemDraft: Equatable {
     }
 
     @MainActor
-    private func write(to item: CatalogItem, includingStatus: Bool = true) {
+    private func write(to item: CatalogItem, includingStatus: Bool = true, includingIDs: Bool = false) {
         item.title = Self.normalized(title)
         item.year = ItemYear.parse(yearText) ?? ItemYear.none
         if includingStatus { item.status = status }
@@ -191,6 +240,13 @@ struct ItemDraft: Equatable {
         item.directors = Self.normalized(directors)
         item.actors = Self.normalized(actors)
         item.region = region
+        if includingIDs {
+            item.tmdbID = onlineIDs.tmdb
+            item.imdbID = onlineIDs.imdb
+            item.tvmazeID = onlineIDs.tvmaze
+            item.igdbID = onlineIDs.igdb
+            item.isbn = onlineIDs.isbn.map { Self.normalized($0) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
         // Otherwise a stored day stays as it is.
         if status == .upcoming {
             item.releaseDay = releaseDay

@@ -24,8 +24,19 @@ struct ItemEditorView: View {
     @State private var errorMessage: String?
     /// Asked once the show is saved; the editor closes with the answer.
     @State private var asksToClearTicks = false
+    /// The search result's cover is fetched once, when the form opens.
+    @State private var coverDownloadStarted = false
+    @State private var coverDownloadFailed = false
+    /// The title last set from the search result: a region change replaces it only while the
+    /// user has not edited it.
+    @State private var appliedTitle: String
+    @State private var titleWarning: String?
+    @FocusState private var titleFocused: Bool
+    /// The title of the item already in the catalog, while Save asks whether to add another.
+    @State private var duplicateTitle: String?
 
     @Environment(\.modelContext) private var context
+    @Environment(OnlineServices.self) private var online
     @Environment(\.dismiss) private var dismiss
     /// Set when the add screen pushed this form: it closes that whole sheet after a save.
     @Environment(\.finishAdding) private var finishAdding
@@ -41,6 +52,12 @@ struct ItemEditorView: View {
             original = ItemDraft(item: item)
         }
         _draft = State(initialValue: original)
+        _appliedTitle = State(initialValue: original.title)
+    }
+
+    /// The search result the form was started from.
+    private var prefill: SearchResult? {
+        if case .add(_, _, let prefill) = mode { prefill } else { nil }
     }
 
     var body: some View {
@@ -74,6 +91,8 @@ struct ItemEditorView: View {
         }
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .task { await downloadCover() }
+        .onChange(of: draft.region) { applyRegionalTitle() }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
@@ -94,6 +113,15 @@ struct ItemEditorView: View {
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
         ) {} message: {
             Text(errorMessage ?? "")
+        }
+        .alert("Already in Your Catalog", isPresented: Binding(
+            get: { duplicateTitle != nil }, set: { if !$0 { duplicateTitle = nil } })
+        ) {
+            Button("Add Anyway") { save(checkingDuplicates: false) }
+                .accessibilityIdentifier("editor.duplicate.add")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("'\(duplicateTitle ?? "")' is already in \(section.title). Add it anyway?")
         }
     }
 
@@ -147,6 +175,12 @@ struct ItemEditorView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("editor.removeCover")
             }
+        } footer: {
+            if coverDownloadFailed, !hasCover {
+                Text("Couldn't download the cover.")
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("editor.coverDownloadFailed")
+            }
         }
     }
 
@@ -192,6 +226,36 @@ struct ItemEditorView: View {
         pickedImage = image
         draft.pendingCoverData = data
         draft.removeCover = false
+        coverDownloadFailed = false
+    }
+
+    /// Fetches the search result's cover, with the spinner on the preview. A failure leaves no
+    /// cover, and the footer and, once saved, an issue say so.
+    private func downloadCover() async {
+        guard !coverDownloadStarted, let url = prefill?.coverURL else { return }
+        coverDownloadStarted = true
+        isLoadingCover = true
+        defer { isLoadingCover = false }
+        let image: UIImage?
+        let data: Data
+        do throws(ProviderError) {
+            data = try await CoverDownload.data(from: url, http: online.http)
+            image = await Task.detached(priority: .userInitiated) {
+                CoverLoader.preview(data, maxPixelSize: CoverStore.thumbnailPixelSize)
+            }.value
+        } catch {
+            // Leaving the form cancels the download; it is not a failure to report.
+            if Task.isCancelled { coverDownloadStarted = false } else { coverDownloadFailed = true }
+            return
+        }
+        // A cover picked by hand meanwhile stays.
+        guard draft.pendingCoverData == nil else { return }
+        guard let image else {
+            coverDownloadFailed = true
+            return
+        }
+        pickedImage = image
+        draft.pendingCoverData = data
     }
 
     // MARK: - Title, year and status
@@ -199,12 +263,30 @@ struct ItemEditorView: View {
     private var titleSection: some View {
         Section {
             TextField("Title", text: $draft.title)
+                .focused($titleFocused)
                 .accessibilityIdentifier("editor.title")
         } header: {
             Text("Title")
         } footer: {
-            validationFooter(draft.titleMessage)
+            if let message = draft.titleMessage {
+                validationFooter(message)
+            } else if let titleWarning, draft.title == appliedTitle {
+                Button(titleWarning) { titleFocused = true }
+                    .font(.footnote)
+                    .multilineTextAlignment(.leading)
+                    .accessibilityIdentifier("editor.titleWarning")
+            }
         }
+    }
+
+    /// A game from search takes the official title of the region picked, unless the user has
+    /// edited the title.
+    private func applyRegionalTitle() {
+        guard section == .videogames, let prefill, draft.title == appliedTitle else { return }
+        let regional = RegionalTitle.title(for: draft.region, result: prefill)
+        draft.title = ItemDraft.normalized(regional.title)
+        appliedTitle = draft.title
+        titleWarning = regional.warning
     }
 
     private var yearSection: some View {
@@ -305,7 +387,7 @@ struct ItemEditorView: View {
         case .series: textSection(field.title, text: $draft.series, id: "editor.series")
         case .volume: textSection(field.title, text: $draft.volume, id: "editor.volume")
         case .language: textSection(field.title, text: $draft.language, id: "editor.language")
-        case .platform: PlatformSection(platform: $draft.platform)
+        case .platform: PlatformSection(platform: $draft.platform, released: prefill?.platforms ?? [])
         case .region:
             Section {
                 Picker(field.title, selection: $draft.region) {
@@ -329,14 +411,21 @@ struct ItemEditorView: View {
 
     // MARK: - Saving
 
-    private func save() {
+    /// A new item from search first checks that the catalog doesn't have it already.
+    private func save(checkingDuplicates: Bool = true) {
+        if checkingDuplicates, case .add(let section, _, _) = mode, let match = duplicate(in: section) {
+            duplicateTitle = match.title
+            return
+        }
         isSaving = true
         Task {
             defer { isSaving = false }
             do {
                 switch mode {
                 case .add(let section, _, _):
-                    try await insert(into: section)
+                    let item = try await draft.insert(into: context, section: section, coverStore: .shared,
+                                                      coverDownloadFailed: coverDownloadFailed && !hasCover)
+                    if section == .tvShows, prefill != nil { linkToTVmaze(item) }
                     if let finishAdding { return finishAdding() }
                 case .edit(let item):
                     if try await draft.apply(to: item, coverStore: .shared) == .askToClearTicks {
@@ -354,15 +443,23 @@ struct ItemEditorView: View {
         }
     }
 
-    private func insert(into section: CatalogSection) async throws {
-        let item = try await draft.makeItem(section: section, coverStore: .shared)
-        context.insert(item)
-        do {
-            try context.save()
-        } catch {
-            context.delete(item)
-            if let cover = item.coverFileName { ItemDraft.deleteCover(cover, in: .shared) }
-            throw error
+    private func duplicate(in section: CatalogSection) -> CatalogItem? {
+        let raw = section.rawValue
+        let items = (try? context.fetch(FetchDescriptor<CatalogItem>(
+            predicate: #Predicate { $0.sectionRaw == raw }))) ?? []
+        return DuplicateCheck.match(section: section, ids: draft.onlineIDs, platform: draft.platform, in: items)
+    }
+
+    /// Brings the episodes of a show added from search. It runs on after the sheet closes; what
+    /// goes wrong is recorded as an issue about the show.
+    private func linkToTVmaze(_ show: CatalogItem) {
+        let ids = draft.onlineIDs
+        let tmdb = try? online.sources.tmdb(.tv)
+        let tvmaze = online.sources.tvmaze
+        let context = context
+        Task { @MainActor in
+            await TVmazeResolver().link(show, ids: ids, tmdb: tmdb, tvmaze: tvmaze, context: context,
+                                        notifier: GatedNotifier.system, today: AppDay.today())
         }
     }
 }
@@ -412,9 +509,12 @@ private struct NameListSection: View {
     }
 }
 
-/// The platform: free text, with a menu of the platforms already in the catalog.
+/// The platform: free text, with a menu of the platforms already in the catalog. A game from
+/// search also has a button for each platform it came out on, and "Other…" with every known one.
 private struct PlatformSection: View {
     @Binding var platform: String
+    /// The search result's platforms, as the source names them.
+    let released: [String]
 
     @Query(filter: #Predicate<CatalogItem> { $0.sectionRaw == "videogames" }, sort: \CatalogItem.dateAdded)
     private var games: [CatalogItem]
@@ -426,8 +526,15 @@ private struct PlatformSection: View {
             .map(\.display)
     }
 
+    /// One per platform, in its short form.
+    private var releasedNames: [String] {
+        var seen = Set<String>()
+        return released.map(GamePlatform.displayName).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
     var body: some View {
         Section("Platform") {
+            if !released.isEmpty { releasedButtons }
             HStack {
                 TextField("Platform", text: $platform)
                     .accessibilityIdentifier("editor.platform")
@@ -444,6 +551,38 @@ private struct PlatformSection: View {
                     .accessibilityIdentifier("editor.platformSuggestions")
                 }
             }
+        }
+    }
+
+    private var releasedButtons: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Array(releasedNames.enumerated()), id: \.element) { index, name in
+                    choice(name, isSelected: DuplicateCheck.samePlatform(platform, name)) { platform = name }
+                        .accessibilityIdentifier("editor.platform.released.\(index)")
+                }
+                Menu {
+                    ForEach(GamePlatform.allCases, id: \.self) { known in
+                        Button(known.code) { platform = known.code }
+                    }
+                } label: {
+                    Text("Other…")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("editor.platform.other")
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder
+    private func choice(_ name: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        if isSelected {
+            Button(name, action: action).buttonStyle(.borderedProminent)
+                .accessibilityAddTraits(.isSelected)
+        } else {
+            Button(name, action: action).buttonStyle(.bordered)
         }
     }
 }
