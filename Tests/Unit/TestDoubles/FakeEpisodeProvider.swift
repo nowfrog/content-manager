@@ -102,7 +102,8 @@ final class FakeEpisodeProvider: EpisodeProvider {
             let keys = [imdb.map { "imdb:\($0)" }, thetvdb.map { "tvdb:\($0)" }].compactMap { $0 }
             state.lookupCalls.append(keys.joined(separator: " "))
             if let error = state.error { return .failure(error) }
-            return .success(keys.lazy.compactMap { state.lookups[$0] }.first)
+            let lookups = state.lookups
+            return .success(keys.compactMap { lookups[$0] }.first)
         }
         return try result.get()
     }
