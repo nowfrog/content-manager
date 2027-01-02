@@ -6,6 +6,7 @@ import SwiftUI
 struct WatchingView: View {
     @Query private var shows: [CatalogItem]
     @State private var openItem: CatalogItem?
+    @State private var showsEditor = false
     @State private var errorMessage: String?
 
     init() {
@@ -17,6 +18,17 @@ struct WatchingView: View {
         content
             .navigationTitle("Watching")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Add to \(CatalogSection.tvShows.title)", systemImage: "plus") {
+                        showsEditor = true
+                    }
+                    .accessibilityIdentifier("section.add")
+                }
+            }
+            .sheet(isPresented: $showsEditor) {
+                ItemEditorView(mode: .add(.tvShows, status: .watching))
+            }
             // Not a link in the row: the screen must stay when a change takes its row away.
             .navigationDestination(item: $openItem) { item in
                 ItemDetailView(item: item)
@@ -118,7 +130,7 @@ private struct WatchingRowView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Mark \(next.code.text) watched")
+                .accessibilityLabel("Mark \(row.show.title) \(next.code.text) watched")
                 .accessibilityIdentifier("watching.check.\(row.id.uuidString)")
             }
         }
