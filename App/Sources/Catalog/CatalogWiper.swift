@@ -11,10 +11,10 @@ enum CatalogWiper {
         let raws = sections.map(\.rawValue)
         let items = try context.fetch(FetchDescriptor<CatalogItem>(
             predicate: #Predicate { raws.contains($0.sectionRaw) }))
-        let issues = try context.fetch(FetchDescriptor<CatalogIssue>())
-        let covers = items.compactMap(\.coverFileName)
         // Matched before anything is deleted: an issue is compared with the items' fields.
-        for issue in issues where items.contains(where: issue.concerns) { context.delete(issue) }
+        let issues = try CatalogIssue.leaving(with: items, in: context)
+        let covers = items.compactMap(\.coverFileName)
+        for issue in issues { context.delete(issue) }
         // Their episodes cascade.
         for item in items { context.delete(item) }
         do {

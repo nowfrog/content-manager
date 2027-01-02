@@ -7,9 +7,7 @@ extension CatalogItem {
     func removeFromCatalog(coverStore: CoverStore) throws {
         guard let context = modelContext, !isDeleted else { return }
         let cover = coverFileName
-        for issue in try context.fetch(FetchDescriptor<CatalogIssue>()) where issue.concerns(self) {
-            context.delete(issue)
-        }
+        for issue in try CatalogIssue.leaving(with: [self], in: context) { context.delete(issue) }
         context.delete(self)
         do {
             try context.save()

@@ -2,6 +2,17 @@ import OSLog
 import SwiftData
 import SwiftUI
 
+/// The words of the confirmation, which count the items.
+enum DeleteContentText {
+    static func title(_ count: Int) -> String {
+        count == 1 ? "Delete 1 item?" : "Delete \(count) items?"
+    }
+
+    static func button(_ count: Int) -> String {
+        count == 1 ? "Delete 1 Item" : "Delete \(count) Items"
+    }
+}
+
 /// Deletes every item of the chosen sections, after asking.
 struct DeleteContentView: View {
     @Environment(\.modelContext) private var modelContext
@@ -33,12 +44,12 @@ struct DeleteContentView: View {
             Section {
                 Button("Delete", role: .destructive) { confirms = true }
                     .frame(maxWidth: .infinity)
-                    .disabled(chosen.isEmpty)
+                    .disabled(total == 0)
                     .accessibilityIdentifier("deletecontent.delete")
                     // On the button that asks, so the question opens from it.
-                    .confirmationDialog("Delete \(total) items?", isPresented: $confirms,
+                    .confirmationDialog(DeleteContentText.title(total), isPresented: $confirms,
                                         titleVisibility: .visible) {
-                        Button("Delete \(total) Items", role: .destructive) { delete() }
+                        Button(DeleteContentText.button(total), role: .destructive) { delete() }
                         Button("Cancel", role: .cancel) {}
                     } message: {
                         Text("This can't be undone. Export your catalog first if you may want it back.")

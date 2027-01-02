@@ -49,8 +49,12 @@ struct SettingsView: View {
             Section("Catalog") {
                 ImportView()
                 ExportView()
-                NavigationLink("Delete Content") { DeleteContentView() }
-                    .accessibilityIdentifier("settings.deleteContent")
+                NavigationLink {
+                    DeleteContentView()
+                } label: {
+                    Label("Delete Content", systemImage: "trash")
+                }
+                .accessibilityIdentifier("settings.deleteContent")
             }
             Section {
                 IssuesRow()
