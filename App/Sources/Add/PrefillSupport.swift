@@ -93,39 +93,80 @@ enum CoverDownload {
 struct TVmazeResolver {
     private static let log = Logger(subsystem: "com.nowfrog.contentmanager", category: "episodes")
 
+    /// Which source a failed request went to.
+    private enum Failure: Error {
+        case tmdb(ProviderError)
+        case tvmaze(ProviderError)
+    }
+
     /// The TVmaze id: the result's own, or else the one TVmaze has for the show's IMDb id, then
-    /// for its TheTVDB id, both asked of TMDB. Nil when none is found.
+    /// for its TheTVDB id, both asked of TMDB. Nil when none is found. If TMDB fails but the
+    /// result has an IMDb id, that one is still tried.
     func resolve(_ ids: OnlineIDs, tmdb: TMDBProvider?,
                  tvmaze: any EpisodeProvider) async throws(ProviderError) -> Int? {
+        do throws(Failure) {
+            return try await find(ids, tmdb: tmdb, tvmaze: tvmaze)
+        } catch {
+            switch error {
+            case .tmdb(let error), .tvmaze(let error): throw error
+            }
+        }
+    }
+
+    private func find(_ ids: OnlineIDs, tmdb: TMDBProvider?,
+                      tvmaze: any EpisodeProvider) async throws(Failure) -> Int? {
         if let id = ids.tvmaze { return id }
         var imdb = ids.imdb
         var tvdb: Int?
         if let tmdbID = ids.tmdb, let tmdb {
-            let external = try await tmdb.externalIDs(tvID: tmdbID)
-            imdb = imdb ?? external.imdb
-            tvdb = external.tvdb
+            do throws(ProviderError) {
+                let external = try await tmdb.externalIDs(tvID: tmdbID)
+                imdb = imdb ?? external.imdb
+                tvdb = external.tvdb
+            } catch {
+                if imdb == nil { throw .tmdb(error) }
+            }
         }
-        if let imdb, let id = try await tvmaze.lookup(imdb: imdb, thetvdb: nil) { return id }
-        if let tvdb { return try await tvmaze.lookup(imdb: nil, thetvdb: tvdb) }
+        do throws(ProviderError) {
+            if let imdb, let id = try await tvmaze.lookup(imdb: imdb, thetvdb: nil) { return id }
+            if let tvdb { return try await tvmaze.lookup(imdb: nil, thetvdb: tvdb) }
+        } catch {
+            throw .tvmaze(error)
+        }
         return nil
     }
 
     /// Resolves a newly saved show and links it with its episodes. When it cannot, an "unmatched"
-    /// issue about the show says why; a link that cannot be saved is reported by `EpisodeSync`.
+    /// issue about the show says why. Nothing is recorded once the task is cancelled, or for a
+    /// show deleted or linked by hand in the meantime. `syncSave` stores the link; tests make it fail.
     func link(_ show: CatalogItem, ids: OnlineIDs, tmdb: TMDBProvider?, tvmaze: any EpisodeProvider,
-              context: ModelContext, notifier: any LocalNotifier, today: ReleaseDay) async {
+              context: ModelContext, notifier: any LocalNotifier, today: ReleaseDay,
+              syncSave: @escaping @MainActor (ModelContext) throws -> Void = { try $0.save() }) async {
         let reason: String
-        do throws(ProviderError) {
-            if let id = try await resolve(ids, tmdb: tmdb, tvmaze: tvmaze) {
-                guard isLive(show) else { return }
-                let sync = EpisodeSync(provider: tvmaze, context: context, notifier: notifier)
-                _ = try await sync.link(show, to: id, today: today)
-                return
+        do throws(Failure) {
+            if let id = try await find(ids, tmdb: tmdb, tvmaze: tvmaze) {
+                // A link made by hand while the lookup was out stays.
+                guard !Task.isCancelled, isLive(show), show.tvmazeID == nil || show.tvmazeID == id else { return }
+                let sync = EpisodeSync(provider: tvmaze, context: context, notifier: notifier, save: syncSave)
+                do throws(ProviderError) {
+                    if try await sync.link(show, to: id, today: today) { return }
+                } catch {
+                    throw .tvmaze(error)
+                }
+                // Not saved: `EpisodeSync` has recorded why; this says how to link it later.
+                Self.log.error("The link of a show added from search could not be saved")
+                reason = "couldn't save the link. Use Link to TVmaze… on its page."
+            } else {
+                reason = "TVmaze didn't find it."
             }
-            reason = "TVmaze didn't find it."
         } catch {
-            reason = "couldn't reach TVmaze. Use Link to TVmaze… on its page."
+            switch error {
+            case .tmdb: reason = "couldn't reach TMDB. Use Link to TVmaze… on its page."
+            case .tvmaze: reason = "couldn't reach TVmaze. Use Link to TVmaze… on its page."
+            }
         }
+        // A cancelled request fails like an unreachable server: it is not the show's problem.
+        guard !Task.isCancelled else { return }
         // The show can have been deleted, or linked by hand, while the requests were out.
         guard isLive(show), show.tvmazeID == nil else { return }
         context.insert(CatalogIssue(kind: "unmatched", title: show.title,

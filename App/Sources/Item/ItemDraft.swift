@@ -27,6 +27,20 @@ struct ItemDraft: Equatable {
     /// Nil until the user picks a status.
     private var chosenStatus: ItemStatus?
 
+    /// What an edited item had when the editor opened. Only what the user changed since is written
+    /// back, so a check or a sync that moved the item meanwhile is not undone (final review M1).
+    private struct Opened: Equatable {
+        let status: ItemStatus
+        let yearText: String
+        let releaseDay: ReleaseDay?
+
+        /// Not something the user edits: two drafts with the same values are equal.
+        static func == (lhs: Opened, rhs: Opened) -> Bool { true }
+    }
+
+    /// Nil for a new item, where everything counts as changed.
+    private var opened: Opened?
+
     /// Until one is picked, the status is the section's default for the year typed so far.
     var status: ItemStatus {
         get {
@@ -88,6 +102,7 @@ struct ItemDraft: Equatable {
         releaseDay = item.releaseDay
         onlineIDs = OnlineIDs(tmdb: item.tmdbID, imdb: item.imdbID, tvmaze: item.tvmazeID,
                               igdb: item.igdbID, isbn: item.isbn)
+        opened = Opened(status: item.status, yearText: yearText, releaseDay: item.releaseDay)
     }
 
     /// Sets the day picked in the editor, and the year to its year.
@@ -123,7 +138,7 @@ struct ItemDraft: Equatable {
         let isShow = item.section == .tvShows
         try await Self.commit(to: item, coverData: pendingCoverData, removeCover: removeCover,
                               coverStore: coverStore) { write(to: $0, includingStatus: !isShow) }
-        guard isShow, item.status != status, let context = item.modelContext else { return .none }
+        guard isShow, statusChanged, item.status != status, let context = item.modelContext else { return .none }
         let followUp = ShowTicks.setStatus(status, of: item, today: today)
         do {
             try context.save()
@@ -226,11 +241,19 @@ struct ItemDraft: Equatable {
         }.value
     }
 
+    private var statusChanged: Bool { opened.map { $0.status != status } ?? true }
+
+    private var yearChanged: Bool {
+        opened.map { ItemYear.parse($0.yearText) != ItemYear.parse(yearText) } ?? true
+    }
+
+    private var dayChanged: Bool { opened.map { $0.releaseDay != releaseDay } ?? true }
+
     @MainActor
     private func write(to item: CatalogItem, includingStatus: Bool = true, includingIDs: Bool = false) {
         item.title = Self.normalized(title)
-        item.year = ItemYear.parse(yearText) ?? ItemYear.none
-        if includingStatus { item.status = status }
+        if yearChanged { item.year = ItemYear.parse(yearText) ?? ItemYear.none }
+        if includingStatus, statusChanged { item.status = status }
         item.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         item.series = Self.normalized(series)
         item.volume = Self.normalized(volume)
@@ -249,8 +272,11 @@ struct ItemDraft: Equatable {
         }
         // Otherwise a stored day stays as it is.
         if status == .upcoming {
-            item.releaseDay = releaseDay
-            if let releaseDay { item.year = .year(releaseDay.year) }
+            if dayChanged { item.releaseDay = releaseDay }
+            // The day's year wins, taken from the item so that a refreshed day is not overridden.
+            if dayChanged || yearChanged || statusChanged, let day = item.releaseDay {
+                item.year = .year(day.year)
+            }
         }
     }
 

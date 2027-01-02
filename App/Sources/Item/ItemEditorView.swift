@@ -1,3 +1,4 @@
+import OSLog
 import SwiftData
 import SwiftUI
 
@@ -18,7 +19,11 @@ struct ItemEditorView: View {
     /// The picked image, decoded for the preview.
     @State private var pickedImage: UIImage?
     @State private var showsCoverPicker = false
+    /// The picked photo is being read.
     @State private var isLoadingCover = false
+    /// The search result's cover is being fetched. Kept apart from the picker's flag, so that the
+    /// end of one does not hide that the other is still going.
+    @State private var isDownloadingCover = false
     @State private var isSaving = false
     @State private var errorTitle = ""
     @State private var errorMessage: String?
@@ -101,7 +106,7 @@ struct ItemEditorView: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save() }
-                    .disabled(draft.validationMessage != nil || isLoadingCover || isSaving)
+                    .disabled(draft.validationMessage != nil || isBusyWithCover || isSaving)
                     .accessibilityIdentifier("editor.save")
                     .clearTicksQuestion(isPresented: $asksToClearTicks, of: editedItem) {
                         errorTitle = "Couldn't Save"
@@ -145,6 +150,8 @@ struct ItemEditorView: View {
 
     private var hasCover: Bool { draft.pendingCoverData != nil || existingCover != nil }
 
+    private var isBusyWithCover: Bool { isLoadingCover || isDownloadingCover }
+
     private var coverSection: some View {
         Section {
             Button {
@@ -153,7 +160,7 @@ struct ItemEditorView: View {
                 coverPreview
                     .frame(width: 140)
                     .overlay {
-                        if isLoadingCover { loadingIndicator }
+                        if isBusyWithCover { loadingIndicator }
                     }
                     .clipShape(.rect(cornerRadius: 10))
                     .frame(maxWidth: .infinity)
@@ -204,7 +211,7 @@ struct ItemEditorView: View {
             Color(.secondarySystemGroupedBackground)
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay {
-                    if !isLoadingCover {
+                    if !isBusyWithCover {
                         Label("Add Cover", systemImage: "photo.badge.plus")
                             .labelStyle(.iconOnly)
                             .font(.largeTitle)
@@ -234,8 +241,8 @@ struct ItemEditorView: View {
     private func downloadCover() async {
         guard !coverDownloadStarted, let url = prefill?.coverURL else { return }
         coverDownloadStarted = true
-        isLoadingCover = true
-        defer { isLoadingCover = false }
+        isDownloadingCover = true
+        defer { isDownloadingCover = false }
         let image: UIImage?
         let data: Data
         do throws(ProviderError) {
@@ -387,7 +394,7 @@ struct ItemEditorView: View {
         case .series: textSection(field.title, text: $draft.series, id: "editor.series")
         case .volume: textSection(field.title, text: $draft.volume, id: "editor.volume")
         case .language: textSection(field.title, text: $draft.language, id: "editor.language")
-        case .platform: PlatformSection(platform: $draft.platform, released: prefill?.platforms ?? [])
+        case .platform: PlatformSection(platform: $draft.platform, released: prefill?.platforms)
         case .region:
             Section {
                 Picker(field.title, selection: $draft.region) {
@@ -445,8 +452,15 @@ struct ItemEditorView: View {
 
     private func duplicate(in section: CatalogSection) -> CatalogItem? {
         let raw = section.rawValue
-        let items = (try? context.fetch(FetchDescriptor<CatalogItem>(
-            predicate: #Predicate { $0.sectionRaw == raw }))) ?? []
+        let items: [CatalogItem]
+        do {
+            items = try context.fetch(FetchDescriptor<CatalogItem>(predicate: #Predicate { $0.sectionRaw == raw }))
+        } catch {
+            // Saving is still allowed: a duplicate is only a warning.
+            Logger(subsystem: "com.nowfrog.contentmanager", category: "catalog")
+                .error("Could not look for duplicates: \(String(describing: error), privacy: .public)")
+            items = []
+        }
         return DuplicateCheck.match(section: section, ids: draft.onlineIDs, platform: draft.platform, in: items)
     }
 
@@ -513,8 +527,8 @@ private struct NameListSection: View {
 /// search also has a button for each platform it came out on, and "Other…" with every known one.
 private struct PlatformSection: View {
     @Binding var platform: String
-    /// The search result's platforms, as the source names them.
-    let released: [String]
+    /// The search result's platforms, as the source names them; nil for a game not from search.
+    let released: [String]?
 
     @Query(filter: #Predicate<CatalogItem> { $0.sectionRaw == "videogames" }, sort: \CatalogItem.dateAdded)
     private var games: [CatalogItem]
@@ -529,12 +543,12 @@ private struct PlatformSection: View {
     /// One per platform, in its short form.
     private var releasedNames: [String] {
         var seen = Set<String>()
-        return released.map(GamePlatform.displayName).filter { !$0.isEmpty && seen.insert($0).inserted }
+        return (released ?? []).map(GamePlatform.displayName).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     var body: some View {
         Section("Platform") {
-            if !released.isEmpty { releasedButtons }
+            if released != nil { releasedButtons }
             HStack {
                 TextField("Platform", text: $platform)
                     .accessibilityIdentifier("editor.platform")
