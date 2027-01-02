@@ -1,10 +1,12 @@
 import XCTest
 
 final class WatchingUITests: XCTestCase {
+    /// Launches with an in-memory store on a fixed day; `seed` adds the showcase catalog.
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(seed: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestingInMemoryStore", "-seedShowcase", "-uiTestingToday", "2026-12-31"]
+        app.launchArguments = ["-uiTestingInMemoryStore", "-uiTestingToday", "2026-12-31"]
+            + (seed ? ["-seedShowcase"] : [])
         app.launch()
         return app
     }
@@ -29,6 +31,32 @@ final class WatchingUITests: XCTestCase {
     @MainActor
     private func check(of row: XCUIElement, in app: XCUIApplication) -> XCUIElement {
         app.buttons[row.identifier.replacingOccurrences(of: "watching.row.", with: "watching.check.")]
+    }
+
+    /// The + of the screen opens the editor for a new TV show that is already marked Watching.
+    @MainActor
+    private func expectAddOpensAWatchingShow(in app: XCUIApplication,
+                                             file: StaticString = #filePath, line: UInt = #line) {
+        let add = app.buttons["section.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 15), "+ missing", file: file, line: line)
+        XCTAssertEqual(add.label, "Add to TV Shows", file: file, line: line)
+        add.tap()
+        XCTAssertTrue(app.navigationBars["Add TV Show"].waitForExistence(timeout: 15), "no editor",
+                      file: file, line: line)
+        let watching = app.buttons["editor.status.watching"]
+        // The form is lazy, and the status rows start below the fold.
+        for _ in 0..<4 where !watching.exists { app.swipeUp() }
+        XCTAssertTrue(watching.waitForExistence(timeout: 15), file: file, line: line)
+        XCTAssertTrue(watching.isSelected, "status is not Watching", file: file, line: line)
+    }
+
+    @MainActor
+    func testAddFromAnEmptyWatching() {
+        let app = launch(seed: false)
+        tap(app.buttons["home.section.tvShows"])
+        tap(app.buttons["sectionhome.status.watching"])
+        XCTAssertTrue(app.staticTexts["No Items"].waitForExistence(timeout: 15))
+        expectAddOpensAWatchingShow(in: app)
     }
 
     @MainActor
@@ -59,6 +87,7 @@ final class WatchingUITests: XCTestCase {
         XCTAssertGreaterThan(unlinked.frame.minY, sample.frame.minY)
         XCTAssertFalse(check(of: unlinked, in: app).exists)
 
+        XCTAssertEqual(check(of: sample, in: app).label, "Mark Sample Show S01E07 watched")
         tap(check(of: sample, in: app))
         let ticked = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label CONTAINS %@", "S01E08 · +2 left"), object: sample)
@@ -72,5 +101,9 @@ final class WatchingUITests: XCTestCase {
         let title = app.staticTexts["detail.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         XCTAssertEqual(title.label, "Sample Show")
+
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Watching"].waitForExistence(timeout: 15))
+        expectAddOpensAWatchingShow(in: app)
     }
 }
