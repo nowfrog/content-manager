@@ -14,12 +14,13 @@ struct ItemDetailView: View {
     @State private var isLoadingCover = false
     @State private var isSavingCover = false
     @State private var errorMessage: String?
-    /// How far the bars cover the top of the scroll view, in its own coordinates.
-    @State private var obscuredTop: CGFloat = 0
+    /// Where the scroll view starts on screen, and how far its content is inset under the bars:
+    /// together, where the navigation bar ends. A tap above that is not on the cover.
+    @State private var scrollTop: CGFloat = 0
+    @State private var barInset: CGFloat = 0
 
     @Namespace private var coverTransition
     private static let coverTransitionID = "cover"
-    private static let scrollSpace = "detail.scroll"
 
     @Environment(\.dismiss) private var dismiss
 
@@ -58,11 +59,12 @@ struct ItemDetailView: View {
             }
             .padding()
         }
-        // Measured on the scroll view itself, in the space the cover's taps are read in.
-        .coordinateSpace(.named(Self.scrollSpace))
         .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.safeAreaInsets.top
-        } action: { obscuredTop = $0 }
+            proxy.frame(in: .global).minY
+        } action: { scrollTop = $0 }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.contentInsets.top
+        } action: { _, inset in barInset = inset }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -93,9 +95,9 @@ struct ItemDetailView: View {
                     source.clipShape(.rect(cornerRadius: 18))
                 }
                 .contentShape(.rect(cornerRadius: 18))
-                .onTapGesture(coordinateSpace: .named(Self.scrollSpace)) { location in
+                .onTapGesture(coordinateSpace: .global) { location in
                     // Under the glass bar, touches that miss its buttons reach the content.
-                    guard location.y > obscuredTop else { return }
+                    guard location.y > scrollTop + barInset else { return }
                     openCover()
                 }
                 .disabled(isChangingCover)
