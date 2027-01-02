@@ -366,10 +366,19 @@ final class DetailUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         XCTAssertTrue(viewer.exists, "pinching in while zoomed closed the viewer")
 
-        // Back to the fitted size, a swipe down closes it.
+        // Back to the fitted size, a pinch out zooms and does not close either.
         if image.frame.width > fitted.width + 2 { image.doubleTap() }
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         XCTAssertEqual(image.frame.width, fitted.width, accuracy: 2, "not fitted again")
+        image.pinch(withScale: 2, velocity: 1)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(viewer.exists, "pinching out at the fitted size closed the viewer")
+        XCTAssertGreaterThan(image.frame.width, fitted.width + 20, "pinching out did not zoom: \(image.frame)")
+
+        // Fitted once more, a swipe down closes it.
+        image.doubleTap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(image.frame.width, fitted.width, accuracy: 2, "not fitted after the pinch")
         app.swipeDown()
         XCTAssertTrue(viewer.waitForNonExistence(timeout: 15), "swipe down did not dismiss")
         expectTitle("Dune", in: app)
@@ -399,6 +408,7 @@ final class DetailUITests: XCTestCase {
         // Bar buttons take touches a little around their frame.
         let x = min(under.maxX - 4, edit.minX - 24)
         XCTAssertGreaterThan(x, under.minX + 2, "no cover next to Edit: \(under) \(edit)")
+        XCTAssertLessThan(under.minY, more.midY, "the cover is not under ⋯'s height: \(under) \(more)")
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: x, dy: more.midY)).tap()
         XCTAssertFalse(viewer.waitForExistence(timeout: 3),
