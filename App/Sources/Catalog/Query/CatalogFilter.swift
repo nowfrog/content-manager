@@ -157,6 +157,10 @@ struct CatalogFilter: Equatable {
         let found = raw.compactMap { value -> (key: String, display: String)? in
             let display = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !display.isEmpty else { return nil }
+            // A platform's long and short spellings are one value, shown by its code.
+            if dimension == .field(.platform), let platform = GamePlatform.resolve(display) {
+                return (platform.rawValue, platform.code)
+            }
             return (display.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil), display)
         }
         return found.isEmpty ? [("", unassigned)] : found

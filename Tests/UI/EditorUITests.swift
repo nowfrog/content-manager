@@ -122,10 +122,10 @@ final class EditorUITests: XCTestCase {
         let suggestions = app.buttons["editor.platformSuggestions"]
         reveal(suggestions, in: app)
         suggestions.tap()
-        let platform = app.buttons["PlayStation 5"]
+        let platform = app.buttons["PS5"]
         XCTAssertTrue(platform.waitForExistence(timeout: 15))
         platform.tap()
-        XCTAssertEqual(app.textFields["editor.platform"].value as? String, "PlayStation 5")
+        XCTAssertEqual(app.textFields["editor.platform"].value as? String, "PS5")
         snapshot(app, named: "05b-Editor-Game")
 
         // Notes are kept in the data but not edited here. The form is lazy, so go to its end first.
