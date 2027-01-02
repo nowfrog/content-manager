@@ -72,7 +72,7 @@ final class DetailUITests: XCTestCase {
         XCTFail("expected \(expected) cells: \(cellLabels(in: app))", file: file, line: line)
     }
 
-    /// The count shown on a value row of the filter sheet.
+    /// The count shown on a value row of a section page.
     @MainActor
     private func count(_ id: String, in app: XCUIApplication) -> String? {
         let row = app.buttons[id]

@@ -103,7 +103,7 @@ private struct SectionResults: View, @MainActor Equatable {
 
     @ViewBuilder
     private func results(of scoped: [CatalogItem]) -> some View {
-        // Sorted in memory, as the groups are made here too.
+        // Grouped and sorted in memory: a `SortDescriptor` can express neither.
         let groups = GridGrouping.forScope(scope).groups(SectionView.search(scoped, for: query))
         if groups.isEmpty {
             ContentUnavailableView.search(text: query)

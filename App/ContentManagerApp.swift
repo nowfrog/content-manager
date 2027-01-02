@@ -29,17 +29,13 @@ struct ContentManagerApp: App {
         }
         inMemory = args.contains("-uiTestingInMemoryStore")
         asksForNotifications = !inMemory && !args.contains("-resetKeychainForUITests")
-        // UI tests start from the default sort order and without earlier covers.
+        // UI tests start without earlier covers.
         if inMemory {
             // Usually there is nothing to remove.
             try? FileManager.default.removeItem(at: CoverStore.uiTestingDirectory)
             // Every launch is a first one for the release check and the refresh.
             UserDefaults.standard.removeObject(forKey: ReleaseChecker.lastCheckDayKey)
             UserDefaults.standard.removeObject(forKey: RefreshCoordinator.lastNetworkKey)
-            for section in CatalogSection.allCases {
-                UserDefaults.standard.removeObject(forKey: "sort.\(section.rawValue)")
-                UserDefaults.standard.removeObject(forKey: "sort.\(section.rawValue).ascending")
-            }
         }
         // Sample data only ever goes into the in-memory catalog, never into the stored one.
         seed = inMemory && args.contains("-seedSampleCatalog")
