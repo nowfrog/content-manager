@@ -312,20 +312,29 @@ final class DetailUITests: XCTestCase {
         expectTitle("Dune", in: app)
 
         // Scrolled under the navigation bar, the cover takes no taps there.
+        let (under, bar) = scrollCoverUnderTheBar(in: app)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: under.midX, dy: bar.maxY - 8)).tap()
+        XCTAssertFalse(viewer.waitForExistence(timeout: 3), "a tap on the bar opened the viewer")
+    }
+
+    /// Drags the cover up until its top is under the navigation bar and the rest still shows.
+    /// Returns the cover's frame then, and the bar's.
+    @MainActor
+    private func scrollCoverUnderTheBar(in app: XCUIApplication,
+                                        file: StaticString = #filePath, line: UInt = #line) -> (CGRect, CGRect) {
+        let cover = app.descendants(matching: .any)["detail.cover"].firstMatch
         let bar = app.navigationBars.firstMatch.frame
         let distance = cover.frame.minY - bar.minY
         let start = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let under = cover.frame
-        XCTAssertLessThan(under.minY, bar.maxY - 20, "the cover is not under the bar: \(under) \(bar)")
-        XCTAssertGreaterThan(under.maxY, bar.maxY + 20, "the cover scrolled away: \(under) \(bar)")
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        origin.withOffset(CGVector(dx: under.midX, dy: bar.maxY - 8)).tap()
-        XCTAssertFalse(viewer.waitForExistence(timeout: 3), "a tap on the bar opened the viewer")
-        let more = app.buttons["detail.more"].firstMatch.frame
-        origin.withOffset(CGVector(dx: more.minX - 6, dy: more.maxY + 2)).tap()
-        XCTAssertFalse(viewer.waitForExistence(timeout: 3), "a tap near the menu opened the viewer")
+        XCTAssertLessThan(under.minY, bar.maxY - 20, "the cover is not under the bar: \(under) \(bar)",
+                          file: file, line: line)
+        XCTAssertGreaterThan(under.maxY, bar.maxY + 20, "the cover scrolled away: \(under) \(bar)",
+                             file: file, line: line)
+        return (under, bar)
     }
 
     @MainActor
@@ -380,6 +389,27 @@ final class DetailUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Change Cover"].waitForNonExistence(timeout: 15), "the menu stayed open")
         XCTAssertFalse(app.descendants(matching: .any)["cover.viewer"].waitForExistence(timeout: 3),
                        "the tap that closed the menu opened the viewer")
+
+        // The same with the cover scrolled under the bar: first a tap in the bar over the cover,
+        // just before Edit and ⋯, then ⋯ itself.
+        let viewer = app.descendants(matching: .any)["cover.viewer"].firstMatch
+        let (under, bar) = scrollCoverUnderTheBar(in: app)
+        let more = app.buttons["detail.more"].firstMatch.frame
+        let edit = app.buttons["detail.edit"].firstMatch.frame
+        let x = min(under.maxX, edit.minX) - 4
+        XCTAssertGreaterThan(x, under.minX + 2, "no cover next to Edit: \(under) \(edit)")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: x, dy: more.midY)).tap()
+        XCTAssertFalse(viewer.waitForExistence(timeout: 3),
+                       "a tap in the bar over the cover opened the viewer: \(under) \(bar) \(edit)")
+        XCTAssertFalse(app.buttons["editor.save"].exists, "the tap opened the editor")
+        tap("detail.more", in: app)
+        XCTAssertTrue(app.buttons["Change Cover"].waitForExistence(timeout: 15), "no menu over the scrolled cover")
+        XCTAssertFalse(viewer.waitForExistence(timeout: 3), "⋯ over the scrolled cover opened the viewer")
+        // Closed away from the cover: this part is about ⋯, not about the tap that closes the menu.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.85)).tap()
+        XCTAssertTrue(app.buttons["Change Cover"].waitForNonExistence(timeout: 15), "the menu stayed open")
+        XCTAssertFalse(viewer.exists, "closing the menu opened the viewer")
     }
 
     @MainActor
