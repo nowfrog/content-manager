@@ -33,6 +33,9 @@ struct LibraryView: View {
         .navigationDestination(for: CatalogScope.self) { scope in
             SectionView(scope: scope)
         }
+        .navigationDestination(for: WatchingDestination.self) { _ in
+            WatchingView()
+        }
     }
 
     private func column(_ sections: [CatalogSection]) -> some View {
