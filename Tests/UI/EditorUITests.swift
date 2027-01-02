@@ -23,7 +23,11 @@ final class EditorUITests: XCTestCase {
         let add = app.buttons["section.add"]
         XCTAssertTrue(add.waitForExistence(timeout: 15))
         add.tap()
+        let manual = app.buttons["add.manual"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 15))
+        manual.tap()
         XCTAssertTrue(app.navigationBars["Add \(title)"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["editor.save"].waitForExistence(timeout: 15))
     }
 
     /// Scrolls the form until the element can be tapped.
@@ -134,20 +138,20 @@ final class EditorUITests: XCTestCase {
     }
 
     @MainActor
-    func testAddTabOpensEditorAndCancels() {
+    func testSectionPlusOpensEditorAndCancels() {
         let app = launch(["-uiTestingInMemoryStore"])
-        let tab = app.tabBars.buttons["Add"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 15))
-        tab.tap()
-        let row = app.buttons["add.section.tvShows"]
-        XCTAssertTrue(row.waitForExistence(timeout: 15))
-        row.tap()
-        XCTAssertTrue(app.navigationBars["Add TV Show"].waitForExistence(timeout: 15))
+        let tile = app.buttons["home.section.tvShows"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 15))
+        tile.tap()
+        XCTAssertTrue(app.navigationBars["TV Shows"].waitForExistence(timeout: 15))
+        openEditor("TV Show", in: app)
         let cancel = app.buttons["editor.cancel"]
         XCTAssertTrue(cancel.exists)
         XCTAssertTrue(app.buttons["editor.save"].exists)
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 15))
+        // Back on the search, to pick a result or add by hand again.
+        XCTAssertTrue(app.buttons["add.manual"].waitForExistence(timeout: 15))
     }
 
     @MainActor

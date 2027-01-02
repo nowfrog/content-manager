@@ -33,7 +33,7 @@ final class WatchingUITests: XCTestCase {
         app.buttons[row.identifier.replacingOccurrences(of: "watching.row.", with: "watching.check.")]
     }
 
-    /// The + of the screen opens the editor for a new TV show that is already marked Watching.
+    /// The + of the screen opens the search, whose Add manually opens a new TV show already marked Watching.
     @MainActor
     private func expectAddOpensAWatchingShow(in app: XCUIApplication,
                                              file: StaticString = #filePath, line: UInt = #line) {
@@ -41,6 +41,9 @@ final class WatchingUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 15), "+ missing", file: file, line: line)
         XCTAssertEqual(add.label, "Add to TV Shows", file: file, line: line)
         add.tap()
+        let manual = app.buttons["add.manual"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 15), "no search step", file: file, line: line)
+        manual.tap()
         XCTAssertTrue(app.navigationBars["Add TV Show"].waitForExistence(timeout: 15), "no editor",
                       file: file, line: line)
         let watching = app.buttons["editor.status.watching"]

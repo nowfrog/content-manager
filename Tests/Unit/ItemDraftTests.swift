@@ -139,6 +139,26 @@ struct ItemDraftTests {
         #expect(ItemDraft(section: .videogames, status: nil).status == .backlog)
     }
 
+    @Test func aSearchResultFillsOnlyTheTitleAndYear() {
+        let result = SearchResult(
+            id: "tmdb:9", title: "Sample Movie", year: .year(2011), releaseDay: nil,
+            coverURL: URL(string: "https://example.com/cover.jpg"), platforms: ["PS5"],
+            ids: OnlineIDs(tmdb: 9), regionalTitles: [:])
+        let today = ReleaseDay(year: 2027, month: 1, day: 2)!
+
+        let draft = ItemDraft(section: .movies, status: .watched, prefill: result, today: today)
+        var expected = ItemDraft(section: .movies, status: .watched)
+        expected.title = "Sample Movie"
+        expected.yearText = "2011"
+        #expect(draft == expected)
+
+        // Without a status the year decides, as when typed.
+        var typed = ItemDraft(section: .videogames)
+        typed.title = "Sample Movie"
+        typed.yearText = "2011"
+        #expect(ItemDraft(section: .videogames, prefill: result, today: today) == typed)
+    }
+
     @Test func applyReplacingCoverDeletesOldFile() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
