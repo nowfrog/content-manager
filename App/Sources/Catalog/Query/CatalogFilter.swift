@@ -134,6 +134,12 @@ struct CatalogFilter: Equatable {
         ItemStatus.allCases.firstIndex { $0.rawValue == key } ?? ItemStatus.allCases.count
     }
 
+    /// The form shared by every spelling of a value.
+    static func key(of value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
     /// An item's values for a dimension: never empty, "Unassigned" when it has none.
     private static func entries(of item: CatalogItem, for dimension: FilterDimension) -> [(key: String, display: String)] {
         let raw: [String]
@@ -161,7 +167,7 @@ struct CatalogFilter: Equatable {
             if dimension == .field(.platform), let platform = GamePlatform.resolve(display) {
                 return (platform.rawValue, platform.code)
             }
-            return (display.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil), display)
+            return (key(of: display), display)
         }
         return found.isEmpty ? [("", unassigned)] : found
     }
