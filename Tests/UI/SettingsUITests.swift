@@ -38,6 +38,9 @@ final class SettingsUITests: XCTestCase {
     private func expectStatus(_ id: String, _ expected: String, in app: XCUIApplication) {
         let status = app.staticTexts["settings.key.\(id).status"]
         XCTAssertTrue(status.waitForExistence(timeout: 5))
+        // Usually it already says so; the waiter first looks after a second, and on a slow
+        // runner that has run past the timeout.
+        if status.label == expected { return }
         let predicate = NSPredicate(format: "label == %@", expected)
         let exp = XCTNSPredicateExpectation(predicate: predicate, object: status)
         XCTAssertEqual(XCTWaiter().wait(for: [exp], timeout: 5), .completed,
