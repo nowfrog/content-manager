@@ -14,11 +14,12 @@ struct ItemDetailView: View {
     @State private var isLoadingCover = false
     @State private var isSavingCover = false
     @State private var errorMessage: String?
-    /// Where the navigation bar ends, in global coordinates: a tap above it is not on the cover.
-    @State private var barBottom: CGFloat = 0
+    /// How far the bars cover the top of the scroll view, in its own coordinates.
+    @State private var obscuredTop: CGFloat = 0
 
     @Namespace private var coverTransition
     private static let coverTransitionID = "cover"
+    private static let scrollSpace = "detail.scroll"
 
     @Environment(\.dismiss) private var dismiss
 
@@ -57,10 +58,12 @@ struct ItemDetailView: View {
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        // Measured on the scroll view itself, in the space the cover's taps are read in.
+        .coordinateSpace(.named(Self.scrollSpace))
         .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.frame(in: .global).minY + proxy.safeAreaInsets.top
-        } action: { barBottom = $0 }
+            proxy.safeAreaInsets.top
+        } action: { obscuredTop = $0 }
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
         // The title is on the screen already, in full.
@@ -90,8 +93,9 @@ struct ItemDetailView: View {
                     source.clipShape(.rect(cornerRadius: 18))
                 }
                 .contentShape(.rect(cornerRadius: 18))
-                .onTapGesture(coordinateSpace: .global) { location in
-                    guard location.y > barBottom else { return }
+                .onTapGesture(coordinateSpace: .named(Self.scrollSpace)) { location in
+                    // Under the glass bar, touches that miss its buttons reach the content.
+                    guard location.y > obscuredTop else { return }
                     openCover()
                 }
                 .disabled(isChangingCover)

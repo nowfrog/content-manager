@@ -14,6 +14,13 @@ struct CoverViewer: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    init(fileName: String, title: String) {
+        self.fileName = fileName
+        self.title = title
+        // The detail has decoded this very image: the zoom opens on it, not on a spinner.
+        _image = State(initialValue: CoverImage.cachedImage(fileName: fileName, thumbnail: false))
+    }
+
     var body: some View {
         Group {
             if let image {
@@ -40,13 +47,17 @@ struct CoverViewer: View {
         .accessibilityIdentifier("cover.viewer")
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        // The zoom transition's own swipe would fight the zooming; the viewer has its own.
+        // The viewer draws its own black, which the swipe down fades to show the detail.
+        .presentationBackground(.clear)
+        // The zoom transition's own swipe and pinch cannot tell a zoomed image from a fitted
+        // one, so they would fight panning around it; the viewer has its own swipe instead.
         .interactiveDismissDisabled()
         .preferredColorScheme(.dark)
         .task { await load() }
     }
 
     private func load() async {
+        guard image == nil else { return }
         guard let url = CoverStore.shared.url(for: fileName, thumbnail: false) else {
             failed = true
             return
@@ -81,6 +92,7 @@ private struct ZoomableImage: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.panned(_:)))
         pan.maximumNumberOfTouches = 1
         pan.delegate = coordinator
+        coordinator.dismissPan = pan
         // While zoomed in the pan fails at once, and the scroll view moves the image.
         canvas.scrollView.panGestureRecognizer.require(toFail: pan)
         for recognizer in [doubleTap, singleTap, pan] { canvas.addGestureRecognizer(recognizer) }
@@ -102,6 +114,7 @@ private struct ZoomableImage: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate {
         weak var canvas: CoverCanvas?
+        weak var dismissPan: UIPanGestureRecognizer?
         var onClose: () -> Void = {}
         private var isClosing = false
 
@@ -113,6 +126,14 @@ private struct ZoomableImage: UIViewRepresentable {
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
             canvas?.centerImage()
+        }
+
+        /// A pinch that starts during a swipe down takes over from it.
+        func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+            guard let pan = dismissPan, pan.state == .began || pan.state == .changed else { return }
+            pan.isEnabled = false
+            pan.isEnabled = true
+            canvas?.settle()
         }
 
         /// Only the pan has this delegate: it closes the viewer only at the fitted size, and only downwards.
@@ -152,7 +173,10 @@ private struct ZoomableImage: UIViewRepresentable {
                 canvas.follow(translation)
             case .ended:
                 let velocity = recognizer.velocity(in: canvas)
-                if translation.y > 100 || velocity.y > 700 {
+                // Where a flick would carry it, and never when it ends moving back up.
+                let projected = translation.y + velocity.y * 0.2
+                if velocity.y >= 0 && projected > 120 {
+                    canvas.returnToPlace()
                     close()
                 } else {
                     canvas.settle()
@@ -198,15 +222,27 @@ private final class CoverCanvas: UIView {
         scrollView.centerImage()
     }
 
+    /// Moves with the finger and shrinks, while the black fades, as in Photos.
     func follow(_ translation: CGPoint) {
         let progress = min(max(translation.y, 0) / max(bounds.height, 1), 1)
         let scale = 1 - 0.45 * progress
         scrollView.transform = CGAffineTransform(translationX: translation.x, y: translation.y)
             .scaledBy(x: scale, y: scale)
+        backgroundColor = UIColor.black.withAlphaComponent(1 - min(progress * 2.5, 1))
     }
 
+    /// Back to full size and black, as a swipe that did not go far enough.
     func settle() {
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
+            self.scrollView.transform = .identity
+            self.backgroundColor = .black
+        }
+    }
+
+    /// The image back in the middle while the zoom transition shrinks the viewer into the cover,
+    /// so that it lands on the cover's spot; the black stays as faded as it is.
+    func returnToPlace() {
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
             self.scrollView.transform = .identity
         }
     }
