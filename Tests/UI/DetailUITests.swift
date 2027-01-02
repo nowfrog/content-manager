@@ -166,13 +166,12 @@ final class DetailUITests: XCTestCase {
     }
 
     @MainActor
-    func testChangingStatusUpdatesFilterCounts() {
-        let app = openSection("books", title: "Books")
-        tap("section.filter", in: app)
-        tap("filter.dimension.status", in: app)
-        XCTAssertEqual(count("filter.value.status.Read", in: app), "3")
-        XCTAssertEqual(count("filter.value.status.Unread", in: app), "3")
-        tap("filter.value.status.Unread", in: app)
+    func testChangingStatusUpdatesSectionCounts() {
+        let app = launch()
+        tap("home.section.books", in: app)
+        XCTAssertEqual(count("sectionhome.status.read", in: app), "3")
+        XCTAssertEqual(count("sectionhome.status.unread", in: app), "3")
+        tap("sectionhome.status.unread", in: app)
         expectCells(3, in: app)
 
         openItem("Project Hail Mary", in: app)
@@ -185,20 +184,15 @@ final class DetailUITests: XCTestCase {
         XCTAssertTrue(read.wait(for: \.isSelected, toEqual: true, timeout: 15))
         XCTAssertFalse(unread.isSelected)
         snapshot(app, named: "06-Detail-Book")
-        // The item left the filtered grid, but its screen stays.
+        // The item left the Unread grid, but its screen stays.
         expectTitle("Project Hail Mary", in: app)
 
         goBack(in: app)
         expectCells(2, in: app)
-        let chip = app.buttons["filter.active.status"]
-        XCTAssertEqual(chip.label, "Remove filter Status: Unread")
-        chip.tap()
-        expectCells(8, in: app)
-
-        tap("section.filter", in: app)
-        tap("filter.dimension.status", in: app)
-        XCTAssertEqual(count("filter.value.status.Read", in: app), "4")
-        XCTAssertEqual(count("filter.value.status.Unread", in: app), "2")
+        app.navigationBars["Unread"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Books"].waitForExistence(timeout: 15))
+        XCTAssertEqual(count("sectionhome.status.read", in: app), "4")
+        XCTAssertEqual(count("sectionhome.status.unread", in: app), "2")
     }
 
     @MainActor

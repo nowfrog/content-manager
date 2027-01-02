@@ -8,7 +8,9 @@ extension XCTestCase {
         let all = app.buttons["sectionhome.all"]
         XCTAssertTrue(all.waitForExistence(timeout: 15), "no section page", file: file, line: line)
         all.tap()
-        XCTAssertTrue(app.buttons["section.sort"].waitForExistence(timeout: 15), "no grid", file: file, line: line)
+        let grid = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", ["section.grid", "section.empty"])).firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 15), "no grid", file: file, line: line)
     }
 
     /// Frames and labels of the cells, read from one snapshot so a grid that is still
