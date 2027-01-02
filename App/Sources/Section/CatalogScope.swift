@@ -1,8 +1,8 @@
 /// What a grid shows: the items of one or two sections, optionally only those with one value
-/// of a dimension. The preset is fixed by the way the grid was opened, unlike the user's filters.
+/// of a dimension. The preset is fixed by the way the grid was opened.
 struct CatalogScope: Hashable {
     let sections: [CatalogSection]
-    /// The section that sorting, filtering and adding belong to.
+    /// The section that grouping and adding belong to.
     let primary: CatalogSection
     let title: String
     let presetDimension: FilterDimension?
