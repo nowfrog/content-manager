@@ -396,13 +396,15 @@ final class DetailUITests: XCTestCase {
         let (under, bar) = scrollCoverUnderTheBar(in: app)
         let more = app.buttons["detail.more"].firstMatch.frame
         let edit = app.buttons["detail.edit"].firstMatch.frame
-        let x = min(under.maxX, edit.minX) - 4
+        // Bar buttons take touches a little around their frame.
+        let x = min(under.maxX - 4, edit.minX - 24)
         XCTAssertGreaterThan(x, under.minX + 2, "no cover next to Edit: \(under) \(edit)")
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(CGVector(dx: x, dy: more.midY)).tap()
         XCTAssertFalse(viewer.waitForExistence(timeout: 3),
                        "a tap in the bar over the cover opened the viewer: \(under) \(bar) \(edit)")
-        XCTAssertFalse(app.buttons["editor.save"].exists, "the tap opened the editor")
+        XCTAssertFalse(app.buttons["editor.save"].exists,
+                       "the tap opened the editor: x \(x), cover \(under), Edit \(edit)")
         tap("detail.more", in: app)
         XCTAssertTrue(app.buttons["Change Cover"].waitForExistence(timeout: 15), "no menu over the scrolled cover")
         XCTAssertFalse(viewer.waitForExistence(timeout: 3), "⋯ over the scrolled cover opened the viewer")
