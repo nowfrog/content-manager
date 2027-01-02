@@ -5,5 +5,14 @@
 	<!-- Keys with no INFOPLIST_KEY_ build setting. Xcode adds the generated ones to these. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
+	<!-- The daily background refresh. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).refresh</string>
+	</array>
 </dict>
 </plist>
