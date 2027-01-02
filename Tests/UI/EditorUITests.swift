@@ -69,6 +69,8 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(save.isEnabled)
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+        // The whole add sheet closes, not only the form.
+        XCTAssertTrue(app.buttons["add.manual"].waitForNonExistence(timeout: 15), "the search stayed open")
     }
 
     @MainActor
@@ -96,6 +98,7 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(save.isEnabled)
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["add.manual"].waitForNonExistence(timeout: 15), "the search stayed open")
         expectCell("The Left Hand of Darkness, Ursula K. Le Guin", in: app)
     }
 

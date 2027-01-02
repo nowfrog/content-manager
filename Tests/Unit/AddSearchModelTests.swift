@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Synchronization
 import Testing
@@ -288,4 +289,38 @@ private func makeModel(_ provider: RecordingProvider, gate: SleepGate,
     #expect(ISBNScannerView.isbn(in: "4006381333931") == nil)
     #expect(ISBNScannerView.isbn(in: "978000000000") == nil)
     #expect(ISBNScannerView.isbn(in: "978000000000X") == nil)
+}
+
+@MainActor @Test func aChangeOfOnlySpacesDoesNotSearchAgain() async {
+    let found = [result("Sample Movie", tmdb: 1)]
+    let provider = RecordingProvider(["Sample": .success(found)])
+    let gate = SleepGate()
+    let model = makeModel(provider, gate: gate)
+
+    model.query = "Sample"
+    await eventually { gate.waitingCount == 1 }
+    gate.open()
+    await eventually { model.state == .results(found) }
+
+    model.query = "Sample "
+    model.query = " Sample "
+    #expect(model.query == " Sample ")
+    #expect(model.state == .results(found))
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(gate.startedCount == 1)
+    #expect(provider.queries == ["Sample"])
+}
+
+@Test func scanningIsRefusedWithAReasonWhenItCannotWork() {
+    #expect(ISBNScannerView.unavailableMessage(isSupported: false, authorization: .authorized, isAvailable: false)
+        == "Scanning isn't available on this device.")
+    for denied in [AVAuthorizationStatus.denied, .restricted] {
+        #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: denied, isAvailable: false)
+            == ISBNScannerView.cameraUnavailableMessage)
+    }
+    #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: .authorized, isAvailable: false)
+        == ISBNScannerView.cameraUnavailableMessage)
+    // Not asked yet: the scanner asks when it opens.
+    #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: .notDetermined, isAvailable: true) == nil)
+    #expect(ISBNScannerView.unavailableMessage(isSupported: true, authorization: .authorized, isAvailable: true) == nil)
 }

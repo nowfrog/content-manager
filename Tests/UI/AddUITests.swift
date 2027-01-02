@@ -49,6 +49,14 @@ final class AddUITests: XCTestCase {
     func testBooksOfferISBNScan() {
         let app = launch()
         openSearch("books", singular: "Book", in: app)
-        XCTAssertTrue(app.buttons["add.scan"].waitForExistence(timeout: 15))
+        let scan = app.buttons["add.scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 15))
+        // The simulator has no scanner.
+        scan.tap()
+        let alert = app.alerts["Scanning isn't available on this device."]
+        XCTAssertTrue(alert.waitForExistence(timeout: 15))
+        alert.buttons.firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["add.manual"].exists)
     }
 }
