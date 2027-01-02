@@ -45,6 +45,7 @@ struct ItemEditorView: View {
                 titleSection
                 yearSection
                 statusSection
+                if draft.status == .upcoming { releaseDateSection }
                 ForEach(section.manualFields, id: \.self) { field in
                     fieldSection(field)
                 }
@@ -230,6 +231,40 @@ struct ItemEditorView: View {
         .accessibilityLabel(status.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("editor.status.\(status.rawValue)")
+    }
+
+    // MARK: - Release date
+
+    private var releaseDateSection: some View {
+        Section("Release Date") {
+            if let day = draft.releaseDay {
+                DatePicker("Date", selection: releaseDate(day), displayedComponents: .date)
+                    // A release day is Gregorian, whatever the user's calendar.
+                    .environment(\.calendar, Self.gregorian)
+                    .accessibilityIdentifier("editor.releaseDate")
+                Button("Remove Release Date", role: .destructive) { draft.releaseDay = nil }
+                    .accessibilityIdentifier("editor.releaseDate.remove")
+            } else {
+                Button("Add Release Date", systemImage: "plus") { draft.setReleaseDay(AppDay.today()) }
+                    .accessibilityIdentifier("editor.releaseDate.add")
+            }
+        }
+    }
+
+    private static var gregorian: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+
+    /// The picker works on instants: noon of the day, which every time zone change leaves in it.
+    private func releaseDate(_ day: ReleaseDay) -> Binding<Date> {
+        Binding(
+            get: {
+                Self.gregorian.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
+                    ?? .now
+            },
+            set: { draft.setReleaseDay(ReleaseDay.today(now: $0, calendar: Self.gregorian)) })
     }
 
     // MARK: - Section fields
