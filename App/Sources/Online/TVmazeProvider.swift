@@ -37,6 +37,8 @@ protocol EpisodeProvider: Sendable {
 /// TVmaze (https://www.tvmaze.com/api). It needs no key.
 struct TVmazeProvider: MetadataProvider, EpisodeProvider {
     private static let baseURL = "https://api.tvmaze.com"
+    /// The longest wait a "Retry-After" gets.
+    private static let longestRetryAfter = 10
 
     private let http: any HTTPClient
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -89,7 +91,8 @@ struct TVmazeProvider: MetadataProvider, EpisodeProvider {
         let request = try URLRequest.to(Self.baseURL + path)
         var (data, response) = try await http.reply(to: request)
         if response.statusCode == 429 {
-            let seconds = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 2
+            let asked = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 2
+            let seconds = min(max(asked, 0), Self.longestRetryAfter)
             do {
                 try await sleep(.seconds(seconds))
             } catch {

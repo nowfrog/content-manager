@@ -100,7 +100,7 @@ enum CatalogSchemaV3: VersionedSchema {
     @Model
     final class CatalogIssue {
         @Attribute(.unique) var id: UUID = UUID()
-        /// "import", "export" or "unmatched".
+        /// "import", "export", "unmatched" or "online".
         var kind: String = ""
         var title: String = ""
         var detail: String = ""

@@ -46,6 +46,16 @@ final class ImportOwner {
         }
     }
     @ObservationIgnored private var catalogReplaced = false
+    /// Waited for before an import writes anything: the refresh must not write at the same time.
+    @ObservationIgnored var willImport: @MainActor @Sendable () async -> Void = {}
+    /// Called when an import has worked: what it wrote wants refreshing.
+    @ObservationIgnored var didImport: @MainActor @Sendable () -> Void = {}
+
+    /// Whether an import is writing the catalog; not once only its result is shown.
+    var isImporting: Bool {
+        guard let job else { return false }
+        return job.runner.result == nil
+    }
     #if DEBUG
     /// How many imports have really run, for tests to tell a second run.
     private(set) var runsStarted = 0
@@ -65,7 +75,10 @@ final class ImportOwner {
             return CatalogImporter(context: ModelContext(container), coverStore: coverStore)
         }
         job = ImportJob(archive: archive, mode: mode, runner: runner)
-        runner.start()
+        let didImport = didImport
+        runner.start(after: willImport) { worked in
+            if worked { didImport() }
+        }
         return true
     }
 

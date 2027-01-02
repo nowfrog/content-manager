@@ -128,7 +128,8 @@ private struct ZoomableImage: UIViewRepresentable {
             canvas?.centerImage()
         }
 
-        /// A pinch that starts during a swipe down takes over from it.
+        /// A pinch that starts during a swipe down takes over from it. The pan lets the pinch
+        /// begin (`shouldRecognizeSimultaneouslyWith`), and is then cancelled here.
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
             guard let pan = dismissPan, pan.state == .began || pan.state == .changed else { return }
             pan.isEnabled = false
@@ -142,6 +143,13 @@ private struct ZoomableImage: UIViewRepresentable {
             guard canvas.isFitted else { return false }
             let velocity = pan.velocity(in: canvas)
             return velocity.y > 0 && abs(velocity.y) > abs(velocity.x)
+        }
+
+        /// Only the pan has this delegate: a second finger down during the swipe can still begin
+        /// the scroll view's pinch, as in Photos.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other === canvas?.scrollView.pinchGestureRecognizer
         }
 
         @objc func tapped() {

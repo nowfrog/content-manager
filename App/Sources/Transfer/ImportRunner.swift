@@ -21,18 +21,23 @@ final class ImportRunner {
         self.makeImporter = makeImporter
     }
 
-    /// Does nothing if the import is running or over.
-    func start() {
+    /// Does nothing if the import is running or over. The import waits for `prepare`, and
+    /// `finished` learns whether it worked.
+    func start(after prepare: @escaping @MainActor @Sendable () async -> Void = {},
+               finished: @escaping @MainActor @Sendable (_ worked: Bool) -> Void = { _ in }) {
         guard !started else { return }
         started = true
         longJob.begin(inBackground: true)
         // A task of its own: the screen going away does not cancel it.
         Task {
             defer { longJob.end() }
+            await prepare()
             do {
                 result = .success(try await makeImporter().run(reader, mode: mode) { self.fraction = $0 })
+                finished(true)
             } catch {
                 result = .failure(error)
+                finished(false)
             }
         }
     }

@@ -2,11 +2,12 @@ import Foundation
 import OSLog
 import SwiftData
 
-/// What runs at launch and in the background: the local release check every time, and at most once
-/// a day the network update of episodes and release dates (§1.2, §4.1).
+/// What runs at launch, whenever the app comes back to the foreground, after an import and in the
+/// background: the local release check every time, and at most once a day the network update of
+/// episodes and release dates (§1.2, §4.1).
 ///
-/// It saves the main context between requests, so it must run only at launch or from the
-/// background task, never because of something the user is doing.
+/// It saves the main context between requests, so it must never run because of something the user
+/// is doing, nor while an import rewrites the catalog (`isBlocked`, `cancel`).
 @MainActor
 final class RefreshCoordinator {
     private static let log = Logger(subsystem: "com.nowfrog.contentmanager", category: "refresh")
@@ -15,6 +16,10 @@ final class RefreshCoordinator {
     static let lastNetworkKey = "refresh.lastNetwork"
 
     private static let day: TimeInterval = 24 * 60 * 60
+    /// Between two shows: TVmaze allows about 20 requests in 10 seconds.
+    static let requestSpacing = Duration.milliseconds(500)
+    /// Before asking again for a show TVmaze refused as too many requests.
+    static let rateLimitPause = Duration.seconds(10)
 
     /// The background task's identifier. An app re-signed by a sideloading tool gets another
     /// bundle identifier but keeps the built Info.plist, so what that declares wins: iOS accepts
@@ -33,6 +38,10 @@ final class RefreshCoordinator {
     private let defaults: UserDefaults
     private let now: () -> Date
     private let today: () -> ReleaseDay
+    private let pause: @Sendable (Duration) async throws -> Void
+
+    /// True while something else rewrites the catalog: a run then does nothing.
+    var isBlocked: @MainActor () -> Bool = { false }
 
     private var current: Task<Void, Never>?
     private var launched = false
@@ -43,7 +52,8 @@ final class RefreshCoordinator {
          notifier: any LocalNotifier,
          defaults: UserDefaults = .standard,
          now: @escaping () -> Date = { .now },
-         today: @escaping () -> ReleaseDay = { AppDay.today() }) {
+         today: @escaping () -> ReleaseDay = { AppDay.today() },
+         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.container = container
         self.episodes = episodes
         self.releases = releases
@@ -51,6 +61,7 @@ final class RefreshCoordinator {
         self.defaults = defaults
         self.now = now
         self.today = today
+        self.pause = pause
     }
 
     /// `run`, the first time only: a root view that comes back is not another launch.
@@ -60,12 +71,19 @@ final class RefreshCoordinator {
         await run()
     }
 
+    /// `run`, once `launch` has: at launch the first run waits for the notification permission.
+    func becameActive() async {
+        guard launched else { return }
+        await run()
+    }
+
     /// Joins the run in progress, if there is one, instead of starting a second.
     func run() async {
         if let current {
             await current.value
             return
         }
+        guard !isBlocked() else { return }
         let task = Task { await refresh() }
         current = task
         await withTaskCancellationHandler {
@@ -73,7 +91,15 @@ final class RefreshCoordinator {
         } onCancel: {
             task.cancel()
         }
-        current = nil
+        if current == task { current = nil }
+    }
+
+    /// Stops the run in progress, if there is one, and returns once it has.
+    func cancel() async {
+        guard let task = current else { return }
+        task.cancel()
+        await task.value
+        if current == task { current = nil }
     }
 
     // MARK: - The run
@@ -91,7 +117,8 @@ final class RefreshCoordinator {
         let started = now()
         let last = defaults.object(forKey: Self.lastNetworkKey) as? Date
         let age = last.map { started.timeIntervalSince($0) }
-        if let age, age <= Self.day {
+        // A clock set backwards is no reason to wait.
+        if let age, age >= 0, age <= Self.day {
             // A show never downloaded does not wait: until then it looks up to date.
             let new = linkedShows().filter { $0.episodes.isEmpty && $0.tvmazeUpdated == nil }.map(\.id)
             _ = await sync(new)
@@ -150,29 +177,48 @@ final class RefreshCoordinator {
         return second == .complete ? first : second
     }
 
+    /// One show after the other, paced for TVmaze. A show refused as too many requests is asked
+    /// for again once, after a longer pause.
     private func sync(_ ids: [UUID]) async -> Outcome {
         let sync = EpisodeSync(provider: episodes, context: container.mainContext, notifier: notifier)
         var outcome = Outcome.complete
+        var asked = false
         for id in ids {
-            if Task.isCancelled { return .stopped }
-            // Looked up each time: the user can delete shows while a request is out.
-            guard let show = linkedShows().first(where: { $0.id == id }) else { continue }
-            do throws(ProviderError) {
-                try await sync.sync(show, today: today())
-            } catch {
-                switch error {
-                case .offline:
-                    return .stopped
-                case .server(404):
-                    // TVmaze no longer has it: trying again will not help.
-                    Self.log.error("A linked show is gone from TVmaze")
-                case .server(0):
-                    // A cancelled request.
-                    outcome = .incomplete
-                default:
-                    Self.log.error("Episode sync failed: \(String(describing: error), privacy: .public)")
-                    outcome = .incomplete
+            var retried = false
+            attempts: while true {
+                if Task.isCancelled { return .stopped }
+                if asked {
+                    do {
+                        try await pause(retried ? Self.rateLimitPause : Self.requestSpacing)
+                    } catch {
+                        // Cancelled.
+                        return .stopped
+                    }
                 }
+                // Looked up each time: the user can delete shows while a request is out.
+                guard let show = linkedShows().first(where: { $0.id == id }) else { break attempts }
+                asked = true
+                do throws(ProviderError) {
+                    try await sync.sync(show, today: today())
+                } catch {
+                    switch error {
+                    case .rateLimited where !retried:
+                        retried = true
+                        continue attempts
+                    case .offline:
+                        return .stopped
+                    case .server(404):
+                        // TVmaze no longer has it: trying again will not help.
+                        Self.log.error("A linked show is gone from TVmaze")
+                    case .server(0):
+                        // A cancelled request.
+                        outcome = .incomplete
+                    default:
+                        Self.log.error("Episode sync failed: \(String(describing: error), privacy: .public)")
+                        outcome = .incomplete
+                    }
+                }
+                break attempts
             }
         }
         return outcome

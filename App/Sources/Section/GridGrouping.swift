@@ -44,6 +44,6 @@ enum GridGrouping: Equatable {
         return titled
             .filter { !$0.items.isEmpty }
             .map { GridGroup(id: $0.title ?? "", title: $0.title,
-                             items: CatalogSort.title.sorted($0.items, ascending: true)) }
+                             items: CatalogSort.byTitle($0.items)) }
     }
 }
